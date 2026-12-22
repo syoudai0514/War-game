@@ -8,6 +8,7 @@ import { Renderer } from './gl.js';
 import { buildMeshes } from './models.js';
 import { Scene, levelColor, tier } from './scene.js';
 import * as snd from './sound.js';
+import * as pwa from './pwa.js';
 
 const $ = (id) => document.getElementById(id);
 const sfx = snd.sfx;
@@ -185,6 +186,7 @@ function goHome() {
   screen = 'home'; app.dataset.screen = 'home'; app.classList.remove('bossing');
   run = null; closeDialog(); scene.reset(); snd.music('home');
   resize(); drawHome();
+  applyUpdate();
 }
 
 // ════════ 出撃 ════════
@@ -338,6 +340,38 @@ function frame(now) {
     if (run.state === 'won' || run.state === 'lost') { ended += dt; if (ended > (run.state === 'won' ? 2.2 : 1.1) && ended < 99) { ended = 99; result(); } }
   }
   if (run) { scene.drawRun(run, look, paused || run.state === 'perk' ? 0 : dt); hud(); }
+}
+
+// ── 友達に送る・ホーム画面に追加 ──
+let updated = false;
+function applyUpdate() { if (updated && screen === 'home' && $('modal').hidden && !dragging) { meta.save(); location.reload(); } }
+pwa.register(() => { updated = true; applyUpdate(); });
+let menuSeen = true;
+try { menuSeen = !!store?.getItem('armyrush.menu'); } catch { /* 印が出ないだけ */ }
+$('menu').hidden = !pwa.available;
+$('menu').classList.toggle('dot', !menuSeen && !pwa.standalone());
+$('menu').onclick = () => {
+  sfx.tap();
+  try { store?.setItem('armyrush.menu', '1'); } catch { /* 同上 */ }
+  $('menu').classList.remove('dot');
+  const add = !pwa.standalone();
+  dialog('', `<h2>友達と遊ぶ</h2><p>リンクを送れば、友達もすぐ無料で遊べます</p><button class="btn blue" id="m1">友達に送る</button>${add ? '<button class="btn red" id="m2">ホーム画面に追加</button><p>電波がなくても遊べます</p>' : ''}<button class="btn white" id="m3">とじる</button>`, {
+    '#m1': async () => {
+      const r = await pwa.share(meta.d.stage > 1 ? `群衆大戦でステージ${meta.d.stage}まで進んだ。どこまで行ける?` : '群衆大戦、無料で遊べるよ');
+      const b = $('m1');
+      if (b && r === 'copied') b.textContent = 'リンクをコピーしました';
+      if (b && r === 'failed') { b.style.cssText = 'font-size:12px;user-select:text;-webkit-user-select:text;word-break:break-all'; b.textContent = pwa.shareUrl(); }
+    },
+    '#m3': closeMenu,
+    ...(add && { '#m2': async () => { if (await pwa.install()) closeMenu(); else howTo(); } }),
+  });
+};
+function closeMenu() { closeDialog(); applyUpdate(); }
+function howTo() {
+  const steps = pwa.inApp ? ['メニューから「ブラウザで開く」を選ぶ', '開いたページで、もう一度このボタンを押す']
+    : pwa.isIOS ? ['Safari の共有ボタン(四角から上矢印)を押す', '「ホーム画面に追加」を選ぶ', '右上の「追加」を押す']
+      : ['ブラウザのメニュー(︙)を開く', '「ホーム画面に追加」か「アプリをインストール」を選ぶ'];
+  dialog('', `<h2>ホーム画面に追加</h2><ol class="steps">${steps.map((s) => `<li>${s}</li>`).join('')}</ol>${pwa.isIOS ? '<p>iPhoneでは、追加したアプリは最初からのスタートになります。先に追加してから遊ぶのがおすすめです</p>' : ''}<button class="btn white" id="m3">とじる</button>`, { '#m3': closeMenu });
 }
 
 // ── 放置収入 ──

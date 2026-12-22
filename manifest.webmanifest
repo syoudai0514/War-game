@@ -1,4 +1,11 @@
 {
+  "id": "./",
+  "lang": "ja",
+  "scope": "./",
+  "description": "撃って仲間を増やし、大群とボスを倒す3D群衆シューター。広告なし・課金なし。",
+  "categories": [
+    "games"
+  ],
   "name": "群衆大戦 ARMY RUSH",
   "short_name": "群衆大戦",
   "start_url": "./",
@@ -7,7 +14,29 @@
   "background_color": "#1d3b2f",
   "theme_color": "#1d3b2f",
   "icons": [
-    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
-    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" }
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
   ]
 }
