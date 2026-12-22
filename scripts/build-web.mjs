@@ -20,9 +20,11 @@ async function main() {
   await mkdir(www, { recursive: true });
 
   // 静的アセットをそのままコピー
-  for (const dir of ['css', 'js']) {
+  for (const dir of ['css', 'js', 'icons']) {
     await cp(resolve(root, dir), resolve(www, dir), { recursive: true });
   }
+
+  await cp(resolve(root, 'manifest.webmanifest'), resolve(www, 'manifest.webmanifest'));
 
   // ネイティブ起動スクリプトをバンドル(Capacitor プラグインを 1 ファイルに固める)
   await build({
