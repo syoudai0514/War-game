@@ -5,6 +5,7 @@ import * as B from './balance.js';
 import { mat } from './gl.js';
 import { SETS } from './models.js';
 import { HEROES, SKINS } from './premium.js';
+import { BOSSES, armPhase } from './bosses.js';
 
 const hex = (h) => [(h >> 16 & 255) / 255, (h >> 8 & 255) / 255, (h & 255) / 255];
 const THEMES = [
@@ -30,12 +31,12 @@ export class Scene {
   constructor(renderer, meshes, overlay) {
     this.r = renderer; this.o = overlay; this.ctx = overlay.getContext('2d');
     this.sets = SETS.of(meshes);
-    this.parts = []; this.labels = []; this.rings = []; this.decals = []; this.bolts = []; this.skin = null; this.scroll = 0;
+    this.parts = []; this.labels = []; this.rings = []; this.decals = []; this.bolts = []; this.beams = []; this.act = null; this.skin = null; this.scroll = 0;
     this.t = 0; this.shake = 0; this.camX = 0; this.dist = 0;
     this.quality = 1;
     this.pos = [];
   }
-  reset() { this.parts.length = 0; this.labels.length = 0; this.rings.length = 0; this.decals.length = 0; this.bolts.length = 0; this.shake = 0; this.pos.length = 0; this.camX = 0; this.jet = 0; this.bossDead = null; }
+  reset() { this.parts.length = 0; this.labels.length = 0; this.rings.length = 0; this.decals.length = 0; this.bolts.length = 0; this.shake = 0; this.pos.length = 0; this.camX = 0; this.jet = 0; this.bossDead = null; this.beams = []; this.act = null; this.landed = false; }
 
   resize(w, h, dpr) {
     this.w = w; this.h = h;
@@ -89,10 +90,13 @@ export class Scene {
         case 'weapon': this.label(0, 3.4, 0, B.WEAPONS[e.w].name + ' 入手!', '#ffe34d', 1.05, 1.5); this.burst(0, .8, 0, 24, [1, .85, .3], 7, .15, true); break;
         case 'smash': this.burst(e.x, .7, e.z, 14, [.75, .5, .25], 6, .22); this.shake = .4; break;
         case 'crash': this.burst(e.x, .5, e.z, 3, [1, .6, .5], 4, .13); break;
-        case 'slam': this.rings.push({ x: e.x, z: e.z, r: 2.6, l: .4, m: .4, c: [1, .35, .2] }); this.flash(e.x, .2, e.z, 1.9, [1, .35, .15], .25); this.burst(e.x, .2, e.z, 14, [.45, .4, .4], 7, .24); this.shake = .42; break;
+        case 'warn': this.act = { t: 0, side: (this.side = !this.side) }; break;
+        case 'slam': if (e.kind === 'lane') this.beams.push({ x: e.x, l: .5, c: this.bossCol || [1, .4, .1] }); this.rings.push({ x: e.x, z: e.z, r: 2.6, l: .4, m: .4, c: [1, .35, .2] }); this.flash(e.x, .2, e.z, 1.9, [1, .35, .15], .25); this.burst(e.x, .2, e.z, 14, [.45, .4, .4], 7, .24); this.shake = .42; break;
         case 'bolt': this.bolts.push({ x: e.x, z: e.z, l: .24, k: Math.random() * 9 }); this.flash(e.x, .4, e.z, 1.4, [.7, .5, 1], .2); this.burst(e.x, .4, e.z, 8, [.8, .7, 1], 7, .1, true); this.scorch(e.x, e.z, .9); break;
         case 'strike': this.jet = 1.5; break;
-        case 'won': this.bossDead = { x: e.x, z: e.z, t: 0 }; this.shake = .8; break;
+        case 'boss': this.landed = false; break;
+        case 'summon': this.rings.push({ x: e.x, z: e.z, r: 6, l: .7, m: .7, c: this.bossCol || [1, .3, .1] }); this.shake = Math.max(this.shake, .3); break;
+        case 'won': this.rings.push({ x: e.x, z: e.z, r: 9, l: .8, m: .8, c: [1, .85, .4] }); this.bossDead = { x: e.x, z: e.z, t: 0 }; this.shake = .8; break;
       }
     }
   }
@@ -106,13 +110,16 @@ export class Scene {
     this.bolts = this.bolts.filter((b) => b.l > 0);
     for (const p of this.parts) p.z += sc;
     this.shake = Math.max(0, this.shake - dt * 1.4);
-    for (const p of this.parts) { p.l -= dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; if (p.smoke) { p.vx *= .97; p.vz *= .97; } else if (!p.ball) { p.vy -= 14 * dt; if (p.y < .05) { p.y = .05; p.vy *= -.35; p.vx *= .6; p.vz *= .6; } } }
+    for (const p of this.parts) { p.l -= dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; if (p.ember) p.vx = Math.sin(this.t * 9 + p.z * 3) * .8; else if (p.smoke) { p.vx *= .97; p.vz *= .97; } else if (!p.ball) { p.vy -= 14 * dt; if (p.y < .05) { p.y = .05; p.vy *= -.35; p.vx *= .6; p.vz *= .6; } } }
     this.parts = this.parts.filter((p) => p.l > 0);
     for (const l of this.labels) { l.l -= dt; l.y += dt * 1.6; }
     this.labels = this.labels.filter((l) => l.l > 0);
     for (const r of this.rings) r.l -= dt;
     this.rings = this.rings.filter((r) => r.l > 0);
     if (this.jet > 0) this.jet -= dt;
+    if (this.act && (this.act.t += dt) > 1.7) this.act = null;
+    for (const q of this.beams) q.l -= dt;
+    this.beams = this.beams.filter((q) => q.l > 0);
     const b = this.bossDead;
     if (b) { const n = Math.floor(b.t * 9); b.t += dt; if (Math.floor(b.t * 9) > n && b.t < 1.3) { const x = b.x + (Math.random() - .5) * 3, y = .6 + Math.random() * 2.6; this.flash(x, y, b.z, 1.5, [1, .6, .2], .3); this.burst(x, y, b.z, 9, [1, .75, .25], 8, .2, true); } }
   }
@@ -195,6 +202,7 @@ export class Scene {
       if (p.casing) { R.add('casing', p.x, p.y, p.z, p.l * 20, 1, 1, 1, 1, 1, 1); continue; }
       if (p.coin) { R.add('coin', p.x, p.y, p.z, this.t * 11 + p.x, p.s, p.s, p.s, 1, 1, 1, 1, .2); continue; }
       if (p.smoke) { const s = p.s * (1.5 - k * .8); R.add('puff', p.x, p.y, p.z, 0, s, s, s, ...p.c, k * .34); continue; }
+      if (p.ember) { R.add('glow', p.x, p.y, p.z, 0, p.s, p.s * 1.6, p.s, ...p.c, k * .9); continue; }
       if (p.ball) { const s = p.s * (1.15 - k * .55); R.add('glow', p.x, p.y, p.z, 0, s, s * .8, s, ...p.c, k * .8); R.add('glow', p.x, p.y, p.z, 0, s * .5, s * .45, s * .5, 1, .95, .8, k * .8); }
       else if (p.glow) R.add('bolt', p.x, p.y, p.z, p.l * 9, p.s, p.s, p.s, ...p.c, k);
       else { const s = p.s * Math.min(1, k * 1.6); R.add('cube', p.x, p.y, p.z, p.l * 9, s, s, s, ...p.c); }
@@ -202,9 +210,34 @@ export class Scene {
     for (const r of this.rings) { const k = 1 - r.l / r.m, s = r.r * (.3 + .7 * k); R.add('disc', r.x, .06, r.z, 0, s, 1, s, ...r.c, .5 * (1 - k)); }
   }
 
+  // ボス: 腕の振り上げ、目と炉心の発光、怒り(体力半分以下)
+  boss(bs, dead) {
+    const R = this.r, D = BOSSES[bs.kind], s = bs.big ? 3.55 : 3.0, t = this.t, c = D.col, walk = bs.z < -15, rage = bs.hp < bs.max * .5;
+    this.bossCol = c;
+    if (!walk && !this.landed) { this.landed = true; this.shake = .7; this.rings.push({ x: bs.x, z: bs.z, r: 8, l: .7, m: .7, c }); this.smoke(bs.x, .3, bs.z, 14, 6, [.55, .5, .46]); }
+    const a = this.act ? this.act.t : 9;              // 0→.75で振り上げ、1.0で叩きつけ
+    const lift = a < .8 ? Math.sin(Math.min(1, a / .65) * 1.571) : a < 1.05 ? 1 - (a - .8) / .25 * 1.18 : a < 1.7 ? -.18 * (1 - (a - 1.05) / .65) : 0;
+    const x = bs.x + (dead ? Math.sin(dead * 60) * .14 : 0), y = (walk ? Math.abs(Math.sin(t * 6)) * .16 : 0) + (bs.kind === 'dragon' ? .25 + Math.sin(t * 2.6) * .16 : 0) + Math.max(0, lift) * .35 - dead * .9, z = bs.z;
+    const fl = Math.max(0, bs.hit) * .16 + dead * .6, breath = 1 + Math.sin(t * 3) * .012, yaw = Math.PI + Math.sin(t * 1.1) * .07 + (dead ? dead * .3 : 0);
+    const put = (k, ph) => R.add(k, x, y, z, yaw, s, s * breath, s, 1, 1, 1, 1, fl, ph);
+    put(bs.kind, walk ? t * 7 : Math.sin(t * 2.2) * .35);
+    const idle = .1 + Math.sin(t * 2) * .09, swing = walk ? Math.sin(t * 7) * .35 : 0, both = !!this.act && bs.kind !== 'mech';
+    const up = (bs.kind === 'crab' ? .75 : 1.95) * (bs.big ? .82 : 1), L = this.act && (both || !this.act.side), Rr = this.act && (both || this.act.side);
+    if (D.parts.includes('w')) put(bs.kind + '_w', t * (this.act ? 11 : 5.5));
+    if (D.parts.includes('l')) { put(bs.kind + '_l', armPhase(L ? lift * up : idle + swing)); put(bs.kind + '_r', armPhase(Rr ? lift * up : idle - swing)); }
+    const ca = Math.cos(yaw), sa = Math.sin(yaw), W = ([px, py, pz]) => [x + s * (px * ca + pz * sa), y + s * py, z + s * (-px * sa + pz * ca)];
+    const pulse = .75 + .25 * Math.sin(t * (rage ? 14 : 5));
+    for (const g of D.glow) { const p = W(g), q = g[3] * s * (rage ? 1.5 : 1.15); R.add('glow', ...p, 0, q * 1.6, q * 1.6, q * 1.6, ...c, .4 * pulse); R.add('glow', ...p, 0, q * .7, q * .7, q * .7, 1, 1, .85, .45 * pulse); }
+    if (this.act && a < 1) { const p = W(D.mouth), q = .35 + a * 1.15; R.add('glow', ...p, 0, q, q, q, ...c, .75); R.add('glow', ...p, 0, q * .5, q * .5, q * .5, 1, 1, .9, .9); }        // 溜め
+    for (const q of [1, .7]) R.add('disc', x, .03, z, 0, s * q * (bs.big ? 1.25 : 1), 1, s * q * (bs.big ? 1.25 : 1), ...c, (rage ? .2 : .1) * pulse);
+    if (!dead && this.parts.length < 300 && Math.random() < (rage || bs.big ? .7 : .35)) { const q = Math.random() * 6.28, d = s * (.5 + Math.random() * .7); this.parts.push({ x: x + Math.cos(q) * d, y: Math.random() * s, z: z + Math.sin(q) * d * .6, vx: 0, vy: 2.5 + Math.random() * 3, vz: 0, l: .8, m: .8, s: .09 + Math.random() * .09, c, smoke: false, ember: true }); }
+    if (rage && !dead && Math.random() < .12) this.smoke(x, s * 1.4, z, 1, s * .8, [.22, .18, .18]);
+  }
+
   // 稲妻と焦げ跡
   ground() {
     const R = this.r;
+    for (const q of this.beams) { const k = q.l / .5; for (const [w, a, m] of [[2.6 * k, .28, 0], [1.3 * k, .55, 0], [.5 * k, 1, 1]]) R.add('bolt', q.x, .5, -8, 0, w, .5 + w * .3, 46, ...(m ? [1, 1, .9] : q.c), a); }
     for (const d of this.decals) for (const q of [1, .8, .58, .34]) R.add('disc', d.x, .02 + q * .01, d.z, 0, d.r * q, 1, d.r * q, .07, .05, .05, Math.min(.13, d.l * .06));
     for (const b of this.bolts) {
       let x = b.x + Math.sin(b.k) * 1.2;
@@ -271,10 +304,7 @@ export class Scene {
 
     const bs = run.boss;
     if (bs && !(run.state === 'won' && this.bossDead && this.bossDead.t > 1.25)) {
-      const s = bs.big ? 3.2 : 2.5, w = Math.max(0, bs.windup);
-      const jump = w > 0 ? Math.sin(Math.min(1, (1.1 - w) / 1.1) * Math.PI) * 1.1 : 0;
-      const dead = run.state === 'won' && this.bossDead ? this.bossDead.t : 0;
-      R.add(bs.kind, bs.x + (dead ? Math.sin(dead * 60) * .12 : 0), jump - dead * .7, bs.z, Math.PI, s, s * (1 + Math.sin(this.t * 4) * .015), s, 1, 1, 1, 1, Math.max(0, bs.hit) * .28 + dead * .6, bs.z < -15 ? this.t * 9 : Math.sin(this.t * 2.5) * .5);
+      this.boss(bs, run.state === 'won' && this.bossDead ? this.bossDead.t : 0);
     }
 
     for (const z of run.zones) {

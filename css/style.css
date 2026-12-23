@@ -154,3 +154,13 @@ button:focus-visible { outline:3px solid #fff; outline-offset:2px; }
 #toast { position:absolute; left:50%; top:24%; z-index:12; transform:translate(-50%,-10px); opacity:0; pointer-events:none; transition:.2s; white-space:nowrap; background:rgba(16,24,30,.9); border-radius:14px; padding:10px 18px; font-weight:900; } #toast.on { opacity:1; transform:translate(-50%,0); }
 @media (max-width:350px) { #mute,#menu { width:36px; height:36px; } #bar { gap:5px; } .coin { font-size:14px; } }
 @media (prefers-reduced-motion:reduce) { .hero.SSR::before { animation:none; opacity:0; } }
+
+/* ボス登場カットイン */
+#cutin { position:absolute; left:0; right:0; top:15%; height:230px; overflow:hidden; opacity:0; pointer-events:none; visibility:hidden; }
+#cutin.on { animation:cutin 2.3s both; }
+#cutin div { position:absolute; inset:14px -10px; transform:rotate(-4deg); background:repeating-linear-gradient(100deg,transparent 0 26px,rgba(255,255,255,.07) 26px 30px),linear-gradient(100deg,#0b0a12 18%,var(--b) 130%); border-block:4px solid var(--b); box-shadow:0 0 34px var(--b); }
+#cutin img { position:absolute; right:-6px; top:-26px; height:260px; transform:rotate(4deg); filter:drop-shadow(0 0 14px var(--b)); animation:cutimg 2.3s both; }
+#cutin p { position:absolute; left:26px; top:30px; margin:0; color:#fff; text-shadow:0 2px 0 #000,0 0 12px #000; }
+#cutin em { display:inline-block; font-style:normal; font-weight:900; font-size:14px; background:#e3271c; padding:2px 12px; text-shadow:none; } #cutin small { display:block; font-size:15px; font-weight:900; margin:8px 0 2px; } #cutin b { font-size:clamp(25px,8vw,36px); line-height:1.12; font-weight:900; }
+@keyframes cutin { 0%{opacity:0;visibility:visible;transform:translateX(-60%)} 10%,80%{opacity:1;transform:none} 100%{opacity:0;visibility:hidden;transform:translateX(50%)} }
+@keyframes cutimg { 0%{translate:70% 0} 14%{translate:0 0} 100%{translate:-14px 0} }

@@ -81,8 +81,8 @@ export const PERKS = {
 export const WORLDS = [
   { name: '砂漠ハイウェイ', boss: 'ogre' },
   { name: '海上ブリッジ',   boss: 'crab' },
-  { name: '樹海ルート',     boss: 'ogre' },
-  { name: '氷雪街道',       boss: 'mech' },
+  { name: '樹海ルート',     boss: 'dragon' },
+  { name: '氷雪街道',       boss: 'golem' },
   { name: '溶岩要塞',       boss: 'mech' },
 ];
 export const worldOf = (stage) => Math.floor((stage - 1) / 5) % WORLDS.length;

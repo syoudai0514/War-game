@@ -11,6 +11,7 @@ import * as snd from './sound.js';
 import * as pwa from './pwa.js';
 import * as P from './premium.js';
 import { decide, AUTO } from './auto.js';
+import { BOSSES } from './bosses.js';
 
 const $ = (id) => document.getElementById(id);
 const sfx = snd.sfx;
@@ -285,7 +286,7 @@ function start() {
   scene.reset(); closeDialog(); clearTimeout(nextT); autoT = 0; gaveUp = false;
   $('assist').hidden = meta.vip < P.VIP_AUTO; assist();
   $('stage-no').textContent = 'ステージ ' + run.stage;
-  $('bossbar').classList.remove('on'); $('perks').replaceChildren();
+  $('cutin').classList.remove('on'); $('bossbar').classList.remove('on'); $('perks').replaceChildren();
   $('hint').classList.toggle('on', meta.d.plays < 3);
   hudCache.w = -1;
   banner(B.WORLDS[B.worldOf(run.stage)].name + (B.isBig(run.stage) ? '\n大ボス戦' : ''));
@@ -298,6 +299,14 @@ $('autoplay').onclick = () => { auto = !auto; sfx.tap(); assist(); if (auto && r
 $('fast').onclick = () => { fast = !fast; sfx.tap(); assist(); };
 $('refill').onclick = () => { if (run && !paused && run.gauge < 100 && meta.spend(P.REFILL)) { run.gauge = 100; sfx.gate(true); } };
 
+// ボス登場カットイン(操作は止めない)
+function cutin(b) {
+  const D = BOSSES[b.kind], k = 'boss' + b.kind, e = $('cutin');
+  if (!icons.has(k)) icons.set(k, renderer.icon(b.kind, [1, 1, 1], 420, { dist: b.kind === 'dragon' ? 9.5 : 8.6, cy: b.kind === 'crab' ? 1.1 : b.kind === 'dragon' ? 1.9 : 1.65, yaw: Math.PI - .38, extra: D.parts.map((p) => [b.kind + '_' + p, 0, 0, 0, Math.PI - .38, 1, 1, 1, 1, 1, 1, 1, 0, p === 'w' ? .5 : p === 'r' ? .28 : .1]) }));
+  e.style.setProperty('--b', `rgb(${D.col.map((v) => Math.round(v * 255))})`);
+  e.innerHTML = `<div><img alt="" src="${icons.get(k)}"><p><em>${b.big ? '大ボス襲来' : 'ボス襲来'}</em><small>${D.title}</small><b>${D.name.replace(' ', '<br>')}</b></p></div>`;
+  e.classList.remove('on'); void e.offsetWidth; e.classList.add('on');
+}
 function banner(t) { const b = $('banner'); b.innerText = t; b.classList.remove('on'); void b.offsetWidth; b.classList.add('on'); }
 
 // 指の移動量ぶん動かす(指を置いた場所にワープしない)
@@ -383,9 +392,9 @@ function drain() {
     else if (e.t === 'perk') showPerks();
     else if (e.t === 'boss') {
       sfx.boss(); snd.music('boss'); app.classList.add('bossing');
-      banner(e.big ? '大ボス襲来' : 'ボス襲来');
+      cutin(run.boss);
       $('bossbar').classList.add('on');
-      $('bossbar').firstElementChild.textContent = { ogre: '鬼将軍', crab: '甲殻要塞', mech: '重装機兵' }[run.boss.kind];
+      $('bossbar').firstElementChild.textContent = BOSSES[run.boss.kind].name;
     } else if (e.t === 'won') { snd.music(null); sfx.boom(true); setTimeout(sfx.win, 900); }
     else if (e.t === 'lost') { snd.music(null); sfx.lose(); }
   }

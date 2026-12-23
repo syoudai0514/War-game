@@ -3,9 +3,13 @@
 //  すべて -z(奥)を向く。tint=1 の面は描画時に渡す色で塗られる。
 // ============================================================
 import { HEROES } from './premium.js';
+import { addBosses } from './bosses.js';
 
 const hex = (h) => [(h >> 16 & 255) / 255, (h >> 8 & 255) / 255, (h & 255) / 255];
 
+const sub3 = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const cross3 = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const unit = (a) => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
 let LITE = false;       // true=影・低速端末用の簡易版を作る
 class Mesh {
   constructor() { this.v = []; }
@@ -16,7 +20,7 @@ class Mesh {
   /** 中心(x,y,z) 大きさ(w,h,d)。top で上面をすぼめる */
   box(x, y, z, w, h, d, c, o = {}) {
     const { tint = 0, limb = [0, 0], top = 1, rx = 0 } = o;
-    const col = tint ? [1, 1, 1] : hex(c);
+    const col = tint > 0 ? [1, 1, 1] : hex(c);
     const X = w / 2, Y = h / 2, Z = d / 2, s = Math.sin(rx), k = Math.cos(rx);
     const P = (i, j, m) => { const f = j > 0 ? top : 1, py = j * Y, pz = m * Z * f; return [x + i * X * f, y + py * k - pz * s, z + py * s + pz * k]; };
     const N = (a, b, e) => [a, b * k - e * s, b * s + e * k];
@@ -53,7 +57,7 @@ class Mesh {
   /** 円柱。axis 方向に長さ h、半径 r→r2 */
   cyl(x, y, z, r, h, c, o = {}) {
     const { tint = 0, limb = [0, 0], r2 = r, axis = 'y' } = o, n = LITE ? Math.min(6, o.n || 6) : Math.round((o.n || 10) * 1.3);
-    const col = tint ? [1, 1, 1] : hex(c);
+    const col = tint > 0 ? [1, 1, 1] : hex(c);
     const M = (a, b, e) => axis === 'y' ? [a, b, e] : axis === 'z' ? [a, -e, b] : [b, a, -e];
     const P = (a, b, e) => { const q = M(a, b, e); return [q[0] + x, q[1] + y, q[2] + z]; };
     const sl = (r - r2) / h;
@@ -69,10 +73,59 @@ class Mesh {
     }
     return this;
   }
+  /** 向きを法線に合わせて張る三角形 */
+  face(a, b, c, na, nb, nc, col, t, l) {
+    const u = sub3(b, a), v = sub3(c, a), g = cross3(u, v);
+    if (g[0] * (na[0] + nb[0] + nc[0]) + g[1] * (na[1] + nb[1] + nc[1]) + g[2] * (na[2] + nb[2] + nc[2]) < 0) this.tri(a, c, b, na, nc, nb, col, t, l); else this.tri(a, b, c, na, nb, nc, col, t, l);
+  }
+  /** 点列 [x,y,z,半径] をなめらかに繋ぐ管。角・首・尾・腕。hard で結晶のような面取り、k で縦つぶし */
+  tube(pts, c, o = {}) {
+    const { tint = 0, limb = [0, 0], k = 1, hard = 0 } = o, col = hex(c), n = LITE ? Math.min(5, o.n || 5) : hard ? o.n || 6 : Math.round((o.n || 8) * 1.4);
+    let P = pts;
+    if (!LITE && !hard && pts.length > 2) {                        // Catmull-Rom で曲線に
+      P = []; const at = (i) => pts[Math.max(0, Math.min(pts.length - 1, i))];
+      for (let i = 0; i < pts.length - 1; i++) for (let j = 0; j < 3; j++) { const t = j / 3, a = at(i - 1), b = at(i), d = at(i + 1), e = at(i + 2); P.push(b.map((_, q) => { const v = .5 * (2 * b[q] + (d[q] - a[q]) * t + (2 * a[q] - 5 * b[q] + 4 * d[q] - e[q]) * t * t + (3 * b[q] - a[q] - 3 * d[q] + e[q]) * t * t * t); return q === 3 ? Math.max(0, v) : v; })); }
+      P.push(pts.at(-1));
+    }
+    let U = null;
+    const rings = P.map((p, i) => {
+      const T = unit(sub3(P[Math.min(P.length - 1, i + 1)], P[Math.max(0, i - 1)]));
+      const ref = U || (Math.abs(T[0]) > .9 ? [0, 0, 1] : [1, 0, 0]), d = ref[0] * T[0] + ref[1] * T[1] + ref[2] * T[2];
+      U = unit(ref.map((v, q) => v - T[q] * d));
+      const V = cross3(T, U), r = [];
+      for (let j = 0; j <= n; j++) { const a = j / n * 6.2832, x = Math.cos(a), y = Math.sin(a), N = U.map((u, q) => u * x + V[q] * y / k); r.push({ p: U.map((u, q) => p[q] + (u * x + V[q] * y * k) * p[3]), n: unit(N) }); }
+      return { r, T };
+    });
+    const flat = (a, b, c2, w) => { const g = unit(cross3(sub3(b, a), sub3(c2, a))); return g[0] * w[0] + g[1] * w[1] + g[2] * w[2] < 0 ? g.map((v) => -v) : g; };
+    for (let i = 0; i < rings.length - 1; i++) for (let j = 0; j < n; j++) {
+      const a = rings[i].r[j], b = rings[i].r[j + 1], d = rings[i + 1].r[j], e = rings[i + 1].r[j + 1], f0 = P[i][3] > .001, f1 = P[i + 1][3] > .001;
+      const w = [0, 1, 2].map((q) => a.n[q] + b.n[q]);
+      if (f0) { const g = hard && flat(a.p, b.p, f1 ? e.p : d.p, w); this.face(a.p, b.p, e.p, g || a.n, g || b.n, g || e.n, col, tint, limb); }
+      if (f1) { const g = hard && flat(d.p, e.p, a.p, w); this.face(a.p, e.p, d.p, g || a.n, g || e.n, g || d.n, col, tint, limb); }
+    }
+    for (const [i, s] of [[0, -1], [rings.length - 1, 1]]) if (P[i][3] > .001) { const N = rings[i].T.map((v) => v * s); for (let j = 0; j < n; j++) this.face(P[i].slice(0, 3), rings[i].r[j].p, rings[i].r[j + 1].p, N, N, N, col, tint, limb); }
+    return this;
+  }
+  /** 中央が盛り上がった刃・装甲板。中心 o、軸 A・B、輪郭 pts、厚み th */
+  plate(o3, A, B2, pts, th, c, o = {}) {
+    const { tint = 0, limb = [0, 0] } = o, col = hex(c), N = unit(cross3(A, B2)), p = pts.map(([u, v]) => o3.map((q, i) => q + A[i] * u + B2[i] * v));
+    const mid = [0, 1, 2].map((i) => p.reduce((s, q) => s + q[i], 0) / p.length);
+    for (const s of [-1, 1]) {
+      const top = mid.map((v, i) => v + N[i] * th * s);
+      p.forEach((a, i) => { const b = p[(i + 1) % p.length]; let g = unit(cross3(sub3(b, a), sub3(top, a))); if ((g[0] * N[0] + g[1] * N[1] + g[2] * N[2]) * s < 0) g = g.map((v) => -v); this.face(a, b, top, g, g, g, col, tint, limb); });
+    }
+    return this;
+  }
+  /** 両面の膜(翼) */
+  sheet(a, b, c3, c, o = {}) {
+    const g = unit(cross3(sub3(b, a), sub3(c3, a)));
+    for (const s of [-1, 1]) { const n = g.map((v) => v * s); this.face(a, b, c3, n, n, n, hex(c), o.tint || 0, o.limb || [0, 0]); }
+    return this;
+  }
   /** 楕円体。from/to で縦方向の範囲(0=上端 1=下端) */
   ball(x, y, z, rx, ry, rz, c, o = {}) {
     const { tint = 0, limb = [0, 0], from = 0, to = 1 } = o, n = LITE ? 6 : Math.round((o.n || 8) * 1.5), m = LITE ? 4 : Math.round((o.m || 6) * 1.35);
-    const col = tint ? [1, 1, 1] : hex(c);
+    const col = tint > 0 ? [1, 1, 1] : hex(c);
     const N = (i, j) => { const a = i / n * 6.2832, t = (from + (to - from) * j / m) * Math.PI; return [Math.sin(t) * Math.cos(a), Math.cos(t), Math.sin(t) * Math.sin(a)]; };
     const P = (q) => [x + q[0] * rx, y + q[1] * ry, z + q[2] * rz];
     for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) {
@@ -183,48 +236,6 @@ function brute() {
   return m.done();
 }
 
-function ogre() {
-  const m = M(), s = 0xd9483b, d = 0xa92f2a;
-  m.box(-.24, .22, 0, .32, .46, .36, 0x3a2a24, L(.45, .45)).box(.24, .22, 0, .32, .46, .36, 0x3a2a24, L(-.45, .45));
-  m.box(0, .5, 0, .78, .2, .54, 0xf0b429);
-  m.box(0, .88, 0, .96, .66, .6, s, { top: 1.16 }).box(0, .8, -.3, .6, .38, .06, 0xee7a62);
-  m.box(-.68, .84, -.05, .3, .8, .34, d, L(-.5, 1.15)).box(.68, .84, -.05, .3, .8, .34, d, L(.5, 1.15));
-  m.ball(-.66, 1.2, 0, .28, .24, .3, 0x4d5564).ball(.66, 1.2, 0, .28, .24, .3, 0x4d5564);
-  m.cyl(-.72, 1.46, 0, .07, .22, 0xdfe5ee, { r2: .001, n: 6 }).cyl(.72, 1.46, 0, .07, .22, 0xdfe5ee, { r2: .001, n: 6 });
-  m.box(0, 1.42, -.08, .5, .44, .44, s);
-  m.box(-.13, 1.48, -.31, .13, .08, .02, 0xffe34d).box(.13, 1.48, -.31, .13, .08, .02, 0xffe34d);
-  m.box(-.13, 1.56, -.31, .18, .05, .03, 0x5c1512, { rx: 0 }).box(.13, 1.56, -.31, .18, .05, .03, 0x5c1512);
-  m.box(0, 1.3, -.31, .34, .09, .02, 0x3d0b0b).box(-.12, 1.34, -.32, .06, .12, .03, 0xffffff).box(.12, 1.34, -.32, .06, .12, .03, 0xffffff);
-  m.cyl(-.24, 1.74, -.04, .09, .34, 0xfff0d0, { r2: .001, n: 6 }).cyl(.24, 1.74, -.04, .09, .34, 0xfff0d0, { r2: .001, n: 6 });
-  m.cyl(.7, .5, -.5, .1, .9, 0x6b4526, { axis: 'z', r2: .2, n: 7, limb: [.5, 1.15] });
-  return m.done();
-}
-function mech() {
-  const m = M(), s = 0x4f6078, d = 0x2f3b4d, y = 0xf0b429;
-  for (const k of [-1, 1]) {
-    m.box(k * .32, .28, 0, .26, .5, .34, d, L(k * .4, .55)).box(k * .32, .06, -.06, .38, .14, .56, y, L(k * .4, .55));
-    m.cyl(k * .82, 1.0, -.25, .17, .95, d, { axis: 'z', n: 9 }).cyl(k * .82, 1.0, -.75, .2, .14, 0xe04a35, { axis: 'z', n: 9 });
-    m.box(k * .8, 1.12, .05, .34, .4, .5, s).box(k * .8, 1.36, .05, .36, .08, .52, y);
-    m.cyl(k * .3, 1.72, .22, .07, .5, d, { n: 6 });
-  }
-  m.box(0, .56, 0, .5, .16, .42, d).box(0, 1.0, 0, 1.06, .8, .72, s, { top: .82 });
-  m.box(0, .95, -.37, .56, .34, .06, d).cyl(0, .95, -.41, .13, .06, 0xff5a3c, { axis: 'z' });
-  m.box(0, 1.5, -.08, .5, .28, .46, d).box(0, 1.52, -.32, .4, .09, .03, 0xff3b2f);
-  return m.done();
-}
-function crab() {
-  const m = M(), s = 0xf0713a, d = 0xc04e22;
-  m.ball(0, .72, 0, .95, .5, .66, s, { n: 11, m: 7 }).ball(0, .6, -.06, .8, .36, .62, 0xf9c9a0, { n: 10, from: .45 });
-  for (const k of [-1, 1]) {
-    for (let i = 0; i < 3; i++) m.box(k * (.92 + i * .02), .3, -.2 + i * .34, .16, .62, .15, d, L((i % 2 ? -1 : 1) * k * .4, .55));
-    m.box(k * .95, .82, -.5, .22, .24, .5, d).ball(k * 1.0, .92, -.95, .33, .26, .4, s, { n: 8 }).box(k * .88, .94, -1.32, .12, .16, .3, 0xffe9d0).box(k * 1.12, .94, -1.3, .12, .16, .26, 0xffe9d0);
-    m.cyl(k * .26, 1.24, -.3, .05, .34, d, { n: 6 }).ball(k * .26, 1.46, -.32, .15, .15, .15, 0xffffff).ball(k * .26, 1.45, -.44, .07, .08, .05, 0x1a1a22);
-    m.cyl(k * .4, 1.18, .12, .1, .26, 0xffe34d, { r2: .001, n: 6 });
-  }
-  m.box(0, .66, -.64, .4, .08, .06, 0x5c1d0a);
-  return m.done();
-}
-
 function tank(tier) {
   const m = M(), D = 0x23272f, G = 0x59616e;
   for (const k of [-1, 1]) {
@@ -274,7 +285,7 @@ export function buildMeshes(lite = false) {
     const g = M(); gun(g, id, 0, 0, 0, 2.6); o['g_' + id] = g.done();
   }
   o.grunt = zombie('grunt'); o.runner = zombie('runner'); o.brute = brute();
-  o.ogre = ogre(); o.mech = mech(); o.crab = crab();
+  addBosses(o, M);
   for (let t = 0; t < 3; t++) { o['tank' + t] = tank(t); o['heli' + t] = heli(t); }
   o.rotor = M().box(0, 0, 0, 1.9, .02, .11, 0x23272f).box(0, 0, 0, .11, .02, 1.9, 0x23272f).done();
   o.crate = crateBox(M(), 0xc98b4a, 0x8a5a2b).done();

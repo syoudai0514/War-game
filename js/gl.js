@@ -13,7 +13,10 @@ uniform mat4 u_vp; uniform float u_shadow; uniform vec3 u_eye;
 out vec3 v_n; out vec4 v_c; out float v_fl; out float v_d; out vec3 v_w; out vec2 v_x;
 void main(){
   vec3 p=a_pos, n=a_nrm;
-  if(a_limb.x!=0.0){                       // 手足を付け根(a_limb.y)で振る
+  if(abs(a_limb.x)>9.0){                   // 翼: 付け根を軸に羽ばたく
+    float a=sin(i_fx.y)*(a_limb.x-10.0*sign(a_limb.x)), c=cos(a), s=sin(a); float y=p.y-a_limb.y;
+    p.xy=vec2(p.x*c-y*s, p.x*s+y*c+a_limb.y); n.xy=vec2(n.x*c-n.y*s,n.x*s+n.y*c);
+  } else if(a_limb.x!=0.0){                       // 手足を付け根(a_limb.y)で振る
     float a=sin(i_fx.y)*a_limb.x, c=cos(a), s=sin(a); float y=p.y-a_limb.y;
     p.yz=vec2(y*c-p.z*s+a_limb.y, y*s+p.z*c); n.yz=vec2(n.y*c-n.z*s,n.y*s+n.z*c);
   }
@@ -23,7 +26,7 @@ void main(){
   p+=i_pos.xyz;
   if(u_shadow>0.5){ p.xz+=max(p.y,0.0)*vec2(0.5,0.28); p.y=0.015; }
   v_n=normalize(n); v_w=p; v_fl=i_fx.x; v_d=distance(p,u_eye);
-  v_c=vec4(mix(a_col.rgb, i_col.rgb*(0.55+0.45*a_col.r), a_col.a), i_col.a);
+  v_c=vec4(mix(a_col.rgb, i_col.rgb*(0.55+0.45*a_col.r), max(a_col.a,0.0)), i_col.a);
   gl_Position=u_vp*vec4(p,1.0);
 }`;
 const FS = `#version 300 es
@@ -35,7 +38,8 @@ void main(){
   if(u_mode<0.5){
     vec3 n=normalize(v_n); vec3 L=normalize(vec3(-0.5,0.95,0.42));
     float d=max(dot(n,L),0.0); vec3 V=normalize(u_eye-v_w);
-    float metal=clamp(v_c.a-1.0,0.0,1.0)*v_x.y;                 // alpha=2 で塗装面が金属になる
+    float glow=step(v_x.y,-.9);                                 // 自分で光る面(目・炉心)
+    float metal=v_x.y<-.2?.55*(1.-glow):clamp(v_c.a-1.0,0.0,1.0)*max(v_x.y,0.);                 // alpha=2 で塗装面が金属になる
     vec3 b=v_c.rgb; float lum=dot(b,vec3(.3,.6,.1));
     float gloss=mix(mix(.26,.5,smoothstep(.35,.1,lum)),1.0,metal); // 暗い部品(銃・履帯)は鉄らしく光らせる
     float nv=max(dot(n,V),0.0), fr=pow(1.0-nv,3.5);
@@ -47,9 +51,10 @@ void main(){
     vec3 c=b*(u_amb*(0.68+0.36*n.y)*bounce*ao+u_sun*d*1.08*mix(ao,1.,.5));
     c=mix(c,env*mix(vec3(1.),b*1.5,.85)+b*d*.3,metal*.62);
     c+=env*fr*(.22+.35*metal)+u_sun*sp*1.25;
+    c=mix(c,b*1.15+vec3(.10)*nv,glow);
     c=mix(c,vec3(1.0),clamp(v_fl,0.0,1.0)*0.55);
     float f=smoothstep(u_fogR.x,u_fogR.y,v_d);
-    float em=smoothstep(.5,.9,sp)*.55*(1.+metal)+clamp(v_fl,0.,1.)*.12;
+    float em=smoothstep(.5,.9,sp)*.55*(1.+metal)+clamp(v_fl,0.,1.)*.12+glow*.7;
     o=vec4(mix(c,u_fog,f),u_icon>.5?1.0:em*(1.-f));
   } else if(u_mode<1.5){ o=v_c; }          // 影・半透明・発光
   else { vec3 n=normalize(v_n); float e=pow(abs(dot(n,normalize(u_eye-v_w))),1.6); o=vec4(v_c.rgb*v_c.a*e,v_c.a*e*.7); }  // 中心が明るい光の玉
