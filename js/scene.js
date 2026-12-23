@@ -7,8 +7,8 @@ import { SETS } from './models.js';
 import { HEROES, SKINS } from './premium.js';
 import { BOSSES, armPhase } from './bosses.js';
 
-const hex = (h) => [(h >> 16 & 255) / 255, (h >> 8 & 255) / 255, (h & 255) / 255];
-const THEMES = [
+export const hex = (h) => [(h >> 16 & 255) / 255, (h >> 8 & 255) / 255, (h & 255) / 255];
+export const THEMES = [
   { g1: 0xe9c07a, g2: 0xd9a45c, road: 0x7d7468, curb: 0xe8653a, fog: 0xfbe3b8, sun: [.78, .72, .58], amb: [.5, .5, .56], kind: 0, props: ['cactus', 'rock', 'rock'], tint: 0xc98f55, sky: 0x4f9fe0, hill: 0xb9703f },
   { g1: 0x1f9fc4, g2: 0x4cc4d8, road: 0x8b98a6, curb: 0xf0b429, fog: 0xc9ecf7, sun: [.78, .76, .68], amb: [.5, .55, .62], kind: 1, props: ['buoy', 'tower'], tint: 0xe04a35, sky: 0x2f86dd, hill: 0x3d7f9c },
   { g1: 0x6fae4a, g2: 0x558f3a, road: 0x8d7b62, curb: 0x4f8a3c, fog: 0xd3efc4, sun: [.76, .74, .56], amb: [.48, .54, .5], kind: 0, props: ['tree', 'tree', 'rock'], tint: 0x4c9a3f, sky: 0x3f9be8, hill: 0x3f7a4a },
@@ -46,8 +46,8 @@ export class Scene {
     this.dpr = Math.min(dpr, 2.5);
     this.o.width = Math.round(w * this.dpr); this.o.height = Math.round(h * this.dpr);
   }
-  setCam(eye, target, halfW, lift = 0) {
-    const asp = this.w / this.h, d = Math.hypot(eye[1], eye[2]);
+  setCam(eye, target, halfW, lift = 0, dist = 0) {
+    const asp = this.w / this.h, d = dist || Math.hypot(eye[1], eye[2]);
     const tan = Math.max(0.52, halfW / d / asp);
     const p = mat.persp(tan, asp, 0.5, 220);
     p[9] = lift;                                   // 画面内の上下位置をずらす
@@ -212,13 +212,13 @@ export class Scene {
 
   // ボス: 腕の振り上げ、目と炉心の発光、怒り(体力半分以下)
   boss(bs, dead) {
-    const R = this.r, D = BOSSES[bs.kind], s = bs.big ? 3.55 : 3.0, t = this.t, c = D.col, walk = bs.z < -15, rage = bs.hp < bs.max * .5;
+    const R = this.r, D = BOSSES[bs.kind], s = bs.scale || (bs.big ? 3.55 : 3.0), t = this.t, c = D.col, walk = bs.walk ?? bs.z < -15, rage = bs.hp < bs.max * .5;
     this.bossCol = c;
     if (!walk && !this.landed) { this.landed = true; this.shake = .7; this.rings.push({ x: bs.x, z: bs.z, r: 8, l: .7, m: .7, c }); this.smoke(bs.x, .3, bs.z, 14, 6, [.55, .5, .46]); }
     const a = this.act ? this.act.t : 9;              // 0→.75で振り上げ、1.0で叩きつけ
     const lift = a < .8 ? Math.sin(Math.min(1, a / .65) * 1.571) : a < 1.05 ? 1 - (a - .8) / .25 * 1.18 : a < 1.7 ? -.18 * (1 - (a - 1.05) / .65) : 0;
     const x = bs.x + (dead ? Math.sin(dead * 60) * .14 : 0), y = (walk ? Math.abs(Math.sin(t * 6)) * .16 : 0) + (bs.kind === 'dragon' ? .25 + Math.sin(t * 2.6) * .16 : 0) + Math.max(0, lift) * .35 - dead * .9, z = bs.z;
-    const fl = Math.max(0, bs.hit) * .16 + dead * .6, breath = 1 + Math.sin(t * 3) * .012, yaw = Math.PI + Math.sin(t * 1.1) * .07 + (dead ? dead * .3 : 0);
+    const fl = Math.max(0, bs.hit) * .16 + dead * .6, breath = 1 + Math.sin(t * 3) * .012, yaw = (bs.yaw ?? Math.PI) + Math.sin(t * 1.1) * .07 + (dead ? dead * .3 : 0);
     const put = (k, ph) => R.add(k, x, y, z, yaw, s, s * breath, s, 1, 1, 1, 1, fl, ph);
     put(bs.kind, walk ? t * 7 : Math.sin(t * 2.2) * .35);
     const idle = .1 + Math.sin(t * 2) * .09, swing = walk ? Math.sin(t * 7) * .35 : 0, both = !!this.act && bs.kind !== 'mech';
@@ -399,7 +399,7 @@ export class Scene {
     c.fillStyle = col; c.fillRect(x - w / 2, y - h / 2, w * Math.max(0, k), h);
   }
 }
-function gateColor(s) {
+export function gateColor(s) {
   if (s.op === 'rate' || s.op === 'power') return [1, .7, .1];
   if (s.op === 'mul') return [.65, .35, 1];
   return Math.floor(s.v) >= 0 ? [.1, .62, 1] : [1, .22, .2];

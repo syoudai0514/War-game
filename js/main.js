@@ -12,6 +12,7 @@ import * as pwa from './pwa.js';
 import * as P from './premium.js';
 import { decide, AUTO } from './auto.js';
 import { BOSSES } from './bosses.js';
+import { createModes } from './modes.js';
 
 const $ = (id) => document.getElementById(id);
 const sfx = snd.sfx;
@@ -73,7 +74,7 @@ function dialog(cls, html, binds = {}) {
 const closeDialog = () => { $('modal').hidden = true; };
 
 // ════════ 基地 ════════
-let screen = 'home', tab = 'merge', dragging = null;
+let screen = 'lobby', tab = 'merge', dragging = null;
 const board = $('board');
 for (let i = 0; i < B.BOARD; i++) { const d = document.createElement('div'); d.className = 'cell'; board.append(d); }
 const cells = [...board.children];
@@ -148,7 +149,7 @@ const heroIcon = (id) => {
 const stars = (n) => `<span class="stars">${'★'.repeat(Math.min(5, n))}${n > 5 ? `<em>+${n - 5}</em>` : ''}</span>`;
 const heroCard = (id, star, extra = '') => `<img alt="" src="${heroIcon(id)}"><span class="rk">${P.HEROES[id].rank}</span>${star ? stars(star) : ''}<b>${P.HEROES[id].name}</b>${extra}`;
 const price = (n) => `<span class="gemc"><i></i>${n.toLocaleString()}</span>`;
-const add = (n) => { meta.addCredits(n); sfx.coin(); drawHome(); };
+const add = (n) => { meta.addCredits(n); sfx.coin(); drawHome(); drawLobby(); modes.draw(); };
 
 /** 足りなければ追加画面を出す */
 function need(n) { if (meta.d.credits >= n) return true; sfx.no(); topup(`あと ${(n - meta.d.credits).toLocaleString()} 足りません`); return false; }
@@ -263,6 +264,23 @@ const endDrag = (e) => {
 };
 board.addEventListener('pointerup', endDrag);
 board.addEventListener('pointercancel', endDrag);
+
+// ════════ ゲーム選択 ════════
+const setScreen = (s) => { screen = s; app.dataset.screen = s; };
+const modes = createModes({ store, meta, scene, renderer, sfx, snd, app, dialog, closeDialog, toast, price, need, topup, banner, setScreen, screen: () => screen, lobby: () => lobby() });
+function drawLobby() {
+  if (screen !== 'lobby') return;
+  const m = modes.info(), at = { rush: meta.d.stage, def: m.def.open, road: m.road.open };
+  $('l-credits').textContent = B.fmt(meta.d.credits);
+  for (const b of document.querySelectorAll('.game')) b.querySelector('em').textContent = 'ステージ ' + at[b.dataset.g];
+}
+function lobby() {
+  clearTimeout(nextT); modes.stop(); run = null; closeDialog(); scene.reset(); app.classList.remove('bossing');
+  setScreen('lobby'); snd.music('home'); drawLobby(); applyUpdate();
+}
+for (const b of document.querySelectorAll('.game')) b.onclick = () => { snd.unlock(); sfx.merge(4); if (b.dataset.g === 'rush') { goHome(); idle(); } else modes.open(b.dataset.g); };
+$('l-credit').onclick = () => { sfx.tap(); topup(); };
+$('tolobby').onclick = () => { if (dragging) return; sfx.tap(); meta.touch(Date.now()); lobby(); };
 
 function goHome() {
   clearTimeout(nextT);
@@ -444,6 +462,8 @@ function frame(now) {
   // 重い端末では解像度を自動で下げる
   if (real < .2 && ++frames > 90) { slow = slow * .97 + (real > .024 ? .03 : 0); if (slow > .6 && scene.quality > .55) { scene.quality -= .15; slow = 0; frames = 0; resize(); } }
 
+  if (screen === 'lobby') return;
+  if (screen === 'mode' || screen === 'modeRun') { modes.frame(dt, keys); return; }
   if (screen === 'home') { scene.drawHome(meta, dt, $('base').offsetTop); return; }
   if (!run) return;
   if (!paused) {
@@ -464,7 +484,7 @@ function frame(now) {
 
 // ── 友達に送る・ホーム画面に追加 ──
 let updated = false;
-function applyUpdate() { if (updated && screen === 'home' && $('modal').hidden && !dragging) { meta.save(); location.reload(); } }
+function applyUpdate() { if (updated && ['lobby', 'home', 'mode'].includes(screen) && $('modal').hidden && !dragging) { meta.save(); location.reload(); } }
 pwa.register(() => { updated = true; applyUpdate(); });
 let menuSeen = true;
 try { menuSeen = !!store?.getItem('armyrush.menu'); } catch { /* 印が出ないだけ */ }
@@ -505,13 +525,13 @@ function idle() {
   } else if (!meta.d.seen || $('modal').hidden) meta.touch(now);
 }
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) { pause(); snd.suspend(); if ($('modal').hidden || screen === 'run') meta.touch(Date.now()); } else { last = performance.now(); if (screen === 'home') idle(); }
+  if (document.hidden) { pause(); modes.pause(); snd.suspend(); if (screen === 'run' || (screen === 'home' && $('modal').hidden)) meta.touch(Date.now()); } else { last = performance.now(); if (screen === 'home') idle(); }
 });
-setInterval(() => { if (!document.hidden && (screen === 'run' || $('modal').hidden)) meta.touch(Date.now()); }, 30e3);
+setInterval(() => { if (!document.hidden && (screen === 'run' || (screen === 'home' && $('modal').hidden))) meta.touch(Date.now()); }, 30e3);
 addEventListener('contextmenu', (e) => e.preventDefault());
 
-window.__game = { get run() { return run; }, meta, scene, start, goHome, B };      // 動作確認用
+window.__game = { modes, lobby, get run() { return run; }, meta, scene, start, goHome, B };      // 動作確認用
 snd.music('home');
 drawHome();
-idle();
+drawLobby();
 requestAnimationFrame(frame);

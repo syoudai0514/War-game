@@ -90,7 +90,15 @@ void main(){
     c*=0.82+0.25*smoothstep(u_half,u_half+0.3,ax);
   } else {
     float n=ns(q*.22)*.6+ns(q*.9)*.4;
-    if(u_kind>1.5){ float cr=abs(ns(q*.45)-.5)*2.0; c=mix(u_g2,u_g1,smoothstep(0.05,0.22,cr)); float hot=1.-smoothstep(0.03,0.16,cr); c+=vec3(1.,.55,.12)*hot*(.45+.2*sin(u_time*1.5+n*8.0)); em=hot*.75; c*=mix(.75+.5*ns(q*3.),1.,hot); }
+    if(u_kind>2.5){                                    // 夜の海にかかる石橋
+      float z=-v_w.z, off=1.3*smoothstep(15.,27.,z), lc=abs(ax-2.9-off), deck=z<6.6?step(ax,6.0):step(lc,2.55);
+      if(z<6.6&&z>5.9) deck=step(ax,5.7);
+      if(deck>.5){ vec2 b=vec2(v_w.x*.55,v_w.z*.8); b.x+=.5*step(.5,fract(floor(b.y)*.5)); vec2 e=abs(fract(b)-.5);
+        c=u_road*(.86+.16*h(floor(b))+.12*ns(v_w.xz*9.)*soft+.1*ns(v_w.xz*.6)); c*=1.-.2*smoothstep(.465,.49,max(e.x,e.y))*soft;
+        c*=mix(.72,1.,smoothstep(2.55,1.7,z<6.6?ax-3.4:lc)); }
+      else { vec2 w=v_w.xz+vec2(u_time*.3,u_time*.5); n=ns(w*.6)*.6+ns(w*2.1)*.4; c=mix(u_g1,u_g2,n); c+=smoothstep(.7,.85,ns(w*3.+u_time*.5))*.05*soft; }
+    }
+    else if(u_kind>1.5){ float cr=abs(ns(q*.45)-.5)*2.0; c=mix(u_g2,u_g1,smoothstep(0.05,0.22,cr)); float hot=1.-smoothstep(0.03,0.16,cr); c+=vec3(1.,.55,.12)*hot*(.45+.2*sin(u_time*1.5+n*8.0)); em=hot*.75; c*=mix(.75+.5*ns(q*3.),1.,hot); }
     else if(u_kind>0.5){ vec2 w=q+vec2(u_time*.5,u_time*.9); n=ns(w*.5)*.55+ns(w*1.7-u_time*.4)*.45; c=mix(u_g1,u_g2,n); c+=smoothstep(.68,.8,n)*.35*soft; float sg=ns(w*3.1+u_time*.8)*ns(w*5.3-u_time); float gl=smoothstep(.52,.62,sg)*soft; c+=gl*.8; em=gl*.5; c*=.88+.2*ns(q*.12);
       c+=smoothstep(1.2,0.0,ax-u_half-.55)*.18; }
     else { float rp=sin(q.y*2.6+q.x*1.1+ns(q*.7)*7.0)*.5+.5;
@@ -277,7 +285,7 @@ export class Renderer {
     const G = this.ground;
     gl.useProgram(G.p);
     gl.uniformMatrix4fv(G.u.u_vp, false, cam.vp);
-    gl.uniform3fv(G.u.u_eye, cam.eye); gl.uniform3fv(G.u.u_fog, th.fog); gl.uniform2f(G.u.u_fogR, 34, 78);
+    gl.uniform3fv(G.u.u_eye, cam.eye); gl.uniform3fv(G.u.u_fog, th.fog); gl.uniform2f(G.u.u_fogR, ...(th.fogR || [34, 78]));
     gl.uniform1f(G.u.u_dist, dist % 3000); gl.uniform1f(G.u.u_time, time); gl.uniform1f(G.u.u_half, half); gl.uniform1f(G.u.u_kind, th.kind);
     gl.uniform3fv(G.u.u_sun, th.sun); gl.uniform3fv(G.u.u_g1, th.g1); gl.uniform3fv(G.u.u_g2, th.g2); gl.uniform3fv(G.u.u_road, th.road); gl.uniform3fv(G.u.u_curb, th.curb);
     gl.bindVertexArray(this.gvao);
@@ -355,7 +363,7 @@ export class Renderer {
   common(cam, th) {
     const gl = this.gl, u = this.main.u;
     gl.uniformMatrix4fv(u.u_vp, false, cam.vp);
-    gl.uniform3fv(u.u_eye, cam.eye); gl.uniform3fv(u.u_fog, th.fog); gl.uniform2f(u.u_fogR, 34, 78);
+    gl.uniform3fv(u.u_eye, cam.eye); gl.uniform3fv(u.u_fog, th.fog); gl.uniform2f(u.u_fogR, ...(th.fogR || [34, 78]));
     gl.uniform3fv(u.u_sun, th.sun); gl.uniform3fv(u.u_amb, th.amb); gl.uniform3fv(u.u_sky, th.sky); gl.uniform1f(u.u_icon, 0);
   }
   shadowPass(names) {

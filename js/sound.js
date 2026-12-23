@@ -65,6 +65,7 @@ export const sfx = {
   buy() { tone(620, .06, 'square', .05); tone(930, .08, 'square', .05, 0, .05); },
   tap() { tone(700, .035, 'triangle', .06); },
   no() { tone(170, .13, 'square', .05); },
+  pickup() { if (every('pickup', .045)) tone(1250 + Math.random() * 260, .05, 'triangle', .035); },
   coin() { tone(1050, .05, 'triangle', .06); tone(1580, .08, 'triangle', .06, 0, .045); },
 };
 

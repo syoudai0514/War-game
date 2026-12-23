@@ -4,6 +4,7 @@
 // ============================================================
 import { HEROES } from './premium.js';
 import { addBosses } from './bosses.js';
+import { addCastle } from './castle.js';
 
 const hex = (h) => [(h >> 16 & 255) / 255, (h >> 8 & 255) / 255, (h & 255) / 255];
 
@@ -285,7 +286,7 @@ export function buildMeshes(lite = false) {
     const g = M(); gun(g, id, 0, 0, 0, 2.6); o['g_' + id] = g.done();
   }
   o.grunt = zombie('grunt'); o.runner = zombie('runner'); o.brute = brute();
-  addBosses(o, M);
+  addBosses(o, M); addCastle(o, M, lite);
   for (let t = 0; t < 3; t++) { o['tank' + t] = tank(t); o['heli' + t] = heli(t); }
   o.rotor = M().box(0, 0, 0, 1.9, .02, .11, 0x23272f).box(0, 0, 0, .11, .02, 1.9, 0x23272f).done();
   o.crate = crateBox(M(), 0xc98b4a, 0x8a5a2b).done();
@@ -321,5 +322,5 @@ export function buildMeshes(lite = false) {
   o.tower = M().box(0, 2.6, 0, .5, 7, .5, 0, T).box(0, 6.2, 0, .8, .3, .8, 0xf4f6fa).done();
   return o;
 }
-export const SETS = { glass: ['disc', 'lane', 'panel', 'puff'], lit: ['bolt'], glow: ['glow'] };
+export const SETS = { glass: ['path', 'disc', 'lane', 'panel', 'puff'], lit: ['bolt'], glow: ['glow'] };
 SETS.of = (meshes) => ({ solid: Object.keys(meshes).filter((k) => !['glass', 'lit', 'glow'].some((s) => SETS[s].includes(k))), glass: SETS.glass, lit: SETS.lit, glow: SETS.glow });
