@@ -24,7 +24,7 @@ export class Run {
     load = this.load = { ...up, troops: up.troops + up.bonusTroops, rate: up.rate * up.rateUp, income: up.income * up.coinUp, tank: up.tank * up.tankUp, heli: up.heli * up.heliUp };
     this.bossSecs = 0; this.heroCd = 1; this.fireSkill = 3; this.boltSkill = 1; this.revived = false;
     this.rand = rng(seed);
-    const s = buildStage(stage);
+    const s = buildStage(stage, load.course || 0); this.hpK = load.hpK || 1;
     this.queue = s.events;
     this.perkAt = s.perks;
     this.length = s.length;
@@ -46,7 +46,7 @@ export class Run {
     this.strikes = [];
     this.fireCd = 0; this.tankCd = 1; this.heliCd = 0.6;
     this.enemies = []; this.gates = []; this.crates = [];
-    this.bullets = []; this.shells = []; this.zones = [];
+    this.walls = []; this.pierce = 0; this.bullets = []; this.shells = []; this.zones = [];
     this.boss = null;
     this.kills = 0;
     this.events = [];
@@ -64,6 +64,8 @@ export class Run {
   get squadDps() { return this.troops * this.soldierDps; }
   get progress() { return clamp(this.dist / this.length, 0, 1); }
 
+  /** 部隊の横にある分かれ道の壁(なければ null) */
+  get wall() { return this.walls.find((w) => w.z > -1.2 && w.z - w.len < 0.4) || null; }
   steer(x) { const m = B.ROAD - Math.min(this.radius, 2.2) * 0.75; this.tx = clamp(x, -m, m); }
 
   // ── 1フレーム ──
@@ -75,8 +77,11 @@ export class Run {
     this.dist += scroll * dt;
     this.scroll = scroll;
 
-    const dx = this.tx - this.x;
+    const dx = this.tx - this.x, x0 = this.x;
     this.x += clamp(dx * Math.min(1, dt * 16), -20 * dt, 20 * dt);
+    const w = this.wall;                                   // 分かれ道では、入った側から出られない
+    if (w) { w.side ??= this.x < 0 ? -1 : 1; const lo = Math.min(2, 0.5 + this.radius * 0.6); if (this.x * w.side < lo) this.x = w.side * Math.min(lo, Math.max(this.x * w.side, x0 * w.side + 14 * dt)); }
+    if (this.pierce > 0) this.pierce -= dt;
 
     this.spawn();
     if (this.state === 'perk') return;
@@ -104,9 +109,10 @@ export class Run {
     while (this.qi < this.queue.length && this.queue[this.qi].z <= this.dist + 62) {
       const e = this.queue[this.qi++];
       const z = -(e.z - this.dist);
-      if (e.t === 'enemy') this.addEnemy(e.type, e.x, z, e.hp);
+      if (e.t === 'enemy') this.addEnemy(e.type, e.x, z, e.hp * this.hpK);
+      else if (e.t === 'wall') this.walls.push({ z, len: e.len });
       else if (e.t === 'gate') this.gates.push({ z, a: { ...e.a, base: e.a.v, hit: 0 }, b: { ...e.b, base: e.b.v, hit: 0 } });
-      else if (e.t === 'crate') this.crates.push({ x: e.x, w: e.w, z, hp: e.hp, max: e.hp, reward: e.reward, hit: 0 });
+      else if (e.t === 'crate') this.crates.push({ x: e.x, w: e.w, z, hp: e.hp * this.hpK, max: e.hp * this.hpK, reward: e.reward, hit: 0 });
     }
   }
 
@@ -165,7 +171,8 @@ export class Run {
 
   // ── 移動と接触 ──
   moveThings(dt, scroll) {
-    const R = this.radius;
+    const R = this.radius, W = this.wall;
+    for (const w of this.walls) w.z += scroll * dt;
     for (const e of this.enemies) {
       if (e.hit > 0) e.hit -= dt * 7;
       if (e.slow > 0) e.slow -= dt;
@@ -177,7 +184,9 @@ export class Run {
         const dx = this.x - e.x;
         if (Math.abs(dx) > 0.1) e.x += Math.sign(dx) * Math.min(Math.abs(dx), pull * (sp / e.speed) * dt);
       }
+      if (this.walls.length) for (const w of this.walls) if (e.z < w.z + .5 && e.z > w.z - w.len) { e.sd ??= e.x < 0 ? -1 : 1; if (e.x * e.sd < e.r + .2) e.x = e.sd * (e.r + .2); }
       const dx = e.x - this.x;
+      if (W && e.x * W.side < 0) { if (e.z > 7) e.dead = true; continue; }        // 壁の向こうの敵は素通り
       if (e.z > -R - e.r && dx * dx + e.z * e.z < (R + e.r * 0.6) ** 2) {
         // 接触: 残り体力の割合だけ兵士を道連れにする
         e.dead = true;
@@ -376,10 +385,11 @@ export class Run {
       if (b.dead) continue;
 
       for (const c of this.crates) {
-        if (c.dead || c.z > z0 + pz + 0.6 || c.z < z1 - 0.6 || Math.abs(b.x - c.x) > c.w / 2) continue;
-        c.hp -= b.dmg; c.hit = 1; b.dead = true;
-        if (c.hp <= 0) this.openCrate(c); 
-        break;
+        if (c.dead || c.z > z0 + pz + 0.6 || c.z < z1 - 0.6 || Math.abs(b.x - c.x) > c.w / 2 || b.box === c) continue;
+        c.hp -= b.dmg; c.hit = 1;
+        if (this.pierce > 0) b.box = c; else b.dead = true;      // 貫通弾は樽の列を撃ち抜く
+        if (c.hp <= 0) this.openCrate(c);
+        if (b.dead) break;
       }
       if (b.dead) { this.spark(b); continue; }
 
@@ -393,7 +403,7 @@ export class Run {
         this.hitEnemy(e, b.dmg);
         if (b.w.splash) { this.splash(hx, hz, b.w.splash, b.dmg * 0.55, 0); this.emit('pop', { x: hx, z: hz }); }
         if (this.mod.blast) this.splash(hx, hz, 1.1, b.dmg * 0.3 * this.mod.blast, 0);
-        b.dmg -= b.w.pierce ? used * 0.45 : used;      // 余った威力は後ろの敵へ貫通
+        b.dmg -= this.pierce > 0 ? used * 0.25 : b.w.pierce ? used * 0.45 : used;      // 余った威力は後ろの敵へ貫通
         if (b.dmg < 0.01 || e.type === 'brute') { b.dead = true; break; }
       }
       if (b.dead) { this.spark(b); continue; }
@@ -412,6 +422,7 @@ export class Run {
     this.emit('crate', { x: c.x, z: c.z, kind: k });
     if (k === 'tnt') this.splash(c.x, c.z, 3.4, Math.max(c.max * 0.9, this.squadDps * 0.6), 0);
     else if (k === 'troops') this.gain(c.reward.n);
+    else if (k === 'pierce') { this.pierce = 9; this.emit('pierce', { x: c.x, z: c.z }); }
     else if (k === 'weapon') {
       if (this.weapon < B.WEAPONS.length - 1) { this.weapon++; this.emit('weapon', { w: this.weapon }); }
       else this.gain(12);
@@ -455,7 +466,7 @@ export class Run {
   // ── ボス ──
   startBoss() {
     this.state = 'boss';
-    const hp = B.bossHp(this.stage), big = B.isBig(this.stage);
+    const hp = B.bossHp(this.stage) * this.hpK, big = B.isBig(this.stage);
     this.boss = { kind: B.WORLDS[B.worldOf(this.stage)].boss, big, x: 0, z: -40, hp, max: hp, r: big ? 2.3 : 1.8, hit: 0, cd: 2.4, n: 0, windup: 0, t: 0 };
     this.emit('boss', { big });
   }
@@ -487,7 +498,7 @@ export class Run {
       for (let i = 0; i < 3; i++) if (i !== safe) this.zones.push({ kind: 'lane', x: (i - 1) * 3.07, w: 3.0, z: 0, t: 1.5, dur: 1.5, loss });
     } else {
       const n = Math.min(20, 8 + st);
-      const hp = B.stageHp(st) * B.segRamp(this.combat * 0.8);
+      const hp = B.stageHp(st) * B.segRamp(this.combat * 0.8) * this.hpK;
       for (let i = 0; i < n; i++) this.addEnemy('grunt', b.x + (this.rand() - 0.5) * 7, b.z + 1 + this.rand() * 3, hp);
       this.emit('summon', { x: b.x, z: b.z });
     }
@@ -515,6 +526,6 @@ export class Run {
     this.strikes = this.strikes.filter(alive);
     this.zones = this.zones.filter(alive);
     this.crates = this.crates.filter(alive);
-    this.gates = this.gates.filter((g) => g.z < 6);
+    this.gates = this.gates.filter((g) => g.z < 6); this.walls = this.walls.filter((w) => w.z - w.len < 8);
   }
 }

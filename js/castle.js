@@ -52,6 +52,22 @@ function boar(M) {
   for (let i = 0; i < 5; i++) m.cyl(0, .84 - i * .012, -.25 + i * .16, .06, .18, 0x3a2219, { r2: .001, n: 4 });
   return m.done();
 }
+// 盾で正面をふさぐ兵・回復役・塔を止める術師
+function shieldman(M) {
+  const m = M();
+  for (const k of S) m.box(k * .15, .2, 0, .2, .4, .25, IRON, L(-k * .6, .4)).ball(k * .36, .88, .04, .16, .14, .18, STEEL, { tint: -.5 });
+  m.box(0, .66, .04, .58, .58, .4, 0, { ...T, top: .9 }).box(0, .4, .04, .6, .08, .42, GOLD).ball(0, 1.1, .02, .2, .21, .2, IRON).box(0, 1.1, -.16, .24, .045, .05, 0xffb02a, E).cyl(0, 1.36, .02, .04, .22, 0, { ...T, r2: .08, n: 6 });
+  return m.plate([0, .72, -.42], [1, 0, 0], [0, 1, 0], [[-.42, -.35], [0, -.68], [.42, -.35], [.46, .5], [0, .62], [-.46, .5]], .09, STEEL, { tint: -.5 }).box(0, .72, -.49, .1, .95, .03, GOLD).box(0, .85, -.49, .7, .1, .03, GOLD).ball(0, .85, -.5, .13, .13, .07, 0, T).done();
+}
+function mage(M, hex) {
+  const m = M(), c = hex ? 0x4a2a78 : 0xe9e4d4, g = hex ? 0xc46bff : 0x6bffa0;
+  m.cyl(0, .42, 0, .34, .84, c, { r2: .17, n: 10 }).cyl(0, .1, 0, .36, .1, GOLD, { n: 10 }).box(0, .74, 0, .44, .22, .28, 0, T);
+  for (const k of S) m.box(k * .25, .68, -.14, .12, .14, .36, c);
+  m.ball(0, 1.02, 0, .19, .2, .19, hex ? 0x8d7ba6 : SKIN); for (const k of S) m.box(k * .07, 1.03, -.175, .05, .04, .02, hex ? g : 0x20160f, hex ? E : {});
+  if (hex) m.cyl(0, 1.2, .02, .36, .05, 0x2c1850, { n: 12 }).cyl(.03, 1.5, .05, .2, .62, 0x2c1850, { r2: .02, n: 9 }).cyl(0, 1.26, .02, .21, .07, GOLD, { n: 10 });
+  else m.ball(0, 1.08, .03, .23, .24, .23, c, { to: .55 }).box(0, .66, -.2, .07, .3, .03, 0xd23b3b).box(0, .7, -.2, .2, .07, .03, 0xd23b3b);
+  return m.cyl(.36, .8, -.26, .03, 1.5, DARK, { n: 6 }).ball(.36, 1.62, -.26, .14, .14, .14, g, E).tube([[.36, 1.42, -.26, .03], [.52, 1.6, -.26, .03], [.44, 1.82, -.26, .02]], GOLD, { n: 5 }).done();
+}
 // 王様: 獅子に乗る
 function king(M) {
   const m = M(), F = 0xe6a94a, MN = 0xb9692a;
@@ -128,6 +144,10 @@ function towerHead(M, k, v) {
 
 export function addCastle(o, M, lite) {
   o.foot = foot(M, { lite }); o.heavy = heavy(M); o.wolf = wolf(M); o.bat = bat(M); o.ram = ram(M); o.boar = boar(M); o.king = king(M);
+  o.shield = shieldman(M); o.priest = mage(M, 0); o.hexer = mage(M, 1);
+  { const m = M(); m.box(0, .1, 0, 1, .2, 1, WOOD).box(0, 1.62, 0, 1, .16, 1, WOOD); for (let i = 0; i < 7; i++) for (const z of S) m.cyl(-.45 + i * .15, .85, z * .45, .022, 1.5, STEEL, { n: 5 }); for (const x of S) for (const z of [-.2, .2]) m.cyl(x * .47, .85, z, .022, 1.5, STEEL, { n: 5 }); for (const x of S) for (const z of S) m.box(x * .46, .85, z * .46, .07, 1.6, .09, DARK); o.cage = m.box(0, .8, .5, .16, .24, .06, GOLD).done(); }
+  o.barrel = M().cyl(0, .55, 0, .43, .56, 0xb06f35, { r2: .5, n: 14 }).cyl(0, 1.05, 0, .5, .46, 0xb06f35, { r2: .42, n: 14 }).cyl(0, .4, 0, .475, .1, IRON, { n: 14 }).cyl(0, 1.15, 0, .485, .1, IRON, { n: 14 }).cyl(0, .8, 0, .52, .12, 0, { ...T, n: 14 }).cyl(0, 1.29, 0, .36, .04, 0x7a4a22, { n: 12 }).cyl(0, .16, 0, .42, .3, 0x99602c, { n: 14 }).done();
+  o.divider = M().box(0, .5, 0, .5, 1, 1, 0xc9ced6, { top: .8 }).box(0, 1.03, 0, .5, .1, 1, 0x8b95a3).box(0, .62, 0, .52, .22, .5, 0xf0b429).box(0, 1.2, 0, .1, .26, .1, 0xff5a2a, E).done();
   for (const id of ['gail', 'bram', 'sera']) o['q_' + id] = guard(M, id);
   for (let i = 0; i < 3; i++) o['hall' + i] = hall(M, i);
   o.flag = M().tube([[0, 0, 0, .001], [.02, 0, 0, .02]], ROOF).sheet([0, .28, 0], [0, -.28, 0], [.95, .02, .16], 0, T).done();

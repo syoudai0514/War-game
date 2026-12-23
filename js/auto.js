@@ -22,14 +22,19 @@ export function decide(run, sk, r) {
     }
   }
   const gate = run.gates.find((g) => !g.done);
+  const fork = run.walls.find((w) => w.z < -1 && w.z > -16);
+  if (fork && gate) {                                      // 分かれ道: 倒しきれる時だけ、大きく増える側へ
+    if (!fork.pick) { const big = gate.a.op === 'mul' ? -1 : 1, hp = run.enemies.reduce((s, e) => s + (e.x * big > 0 && e.z < fork.z + 2 && e.z > fork.z - fork.len ? e.hp : 0), 0); fork.pick = (hp < run.squadDps * 3.2) !== (r() < sk.miss) ? big : -big; }
+    if (fork.z > -9) return fork.pick * 2.2 + jitter * 0.4;
+  }
   const val = (s) => s.op === 'add' ? s.v + 5 : s.op === 'mul' ? run.troops * (s.v - 1) + 3 : s.v * 0.5 + run.troops * 0.12;
-  const near = run.enemies.reduce((m, e) => (e.z > (m?.z ?? -99) && e.z < 0 ? e : m), null);
+  const W = run.wall, near = run.enemies.reduce((m, e) => (e.z > (m?.z ?? -99) && e.z < 0 && !(W && e.x * W.side < 0) ? e : m), null);
   if (gate && gate.z > -22 && !(near && near.z > -6)) {
     gate.pick ??= (val(gate.a) > val(gate.b)) !== (r() < sk.miss) ? -1 : 1;
     return gate.pick * 2 + jitter * 0.5;
   }
   if (near && near.z > -13) return near.x + jitter;
-  const c = run.crates.filter((q) => q.z < 0).sort((a, b) => b.z - a.z)[0];
+  const c = run.crates.filter((q) => q.z < 0 && !(W && q.x * W.side < 0)).sort((a, b) => b.z - a.z)[0];
   if (c) {
     const secs = -c.z / B.SPEED;
     if (c.hp < run.squadDps * secs * 0.8) return c.x + jitter * 0.5;

@@ -7,7 +7,7 @@ import * as R2 from './road.js';
 import { BOSSES } from './bosses.js';
 import { fmt } from './balance.js';
 
-const GUARD = hex(0xf2b63a), RED = hex(0xe23a2c), BLUE = hex(0x2f74ee), ICE = [.55, .85, 1], VIOLET = [.6, .2, 1];
+const GUARD = hex(0xf2b63a), BOW = hex(0x2fae6a), NAVY = hex(0x1f4db0), RED = hex(0xe23a2c), BLUE = hex(0x2f74ee), ICE = [.55, .85, 1], VIOLET = [.6, .2, 1];
 const DESERT = { ...THEMES[0], g1: hex(0xe6b872), g2: hex(0xd9a55c), fog: hex(0xf0cf98), fogR: [34, 70] };
 const NIGHT = { ...THEMES[1], g1: hex(0x111a2b), g2: hex(0x1d2c44), road: hex(0xa9aebb), fog: hex(0x27324a), sky: hex(0x0d1424), hill: hex(0x1a2338), sun: [.8, .8, .82], amb: [.54, .56, .64], kind: 3, fogR: [46, 96] };
 // マップごとの地面の色と飾り
@@ -33,6 +33,13 @@ export function fxDef(sc, ev) {
     else if (e.t === 'boom') { const c = e.kind === 'iceball' ? [.5, .85, 1] : e.kind === 'fireball' ? [1, .4, .1] : [1, .65, .25]; sc.flash(e.x, .4, e.z, e.r * .7, c, .24); sc.burst(e.x, .3, e.z, 7, c, 6, .11, true); sc.rings.push({ x: e.x, z: e.z, r: e.r * 1.1, l: .3, m: .3, c }); sc.smoke(e.x, .4, e.z, 1, e.r); if (e.kind === 'fireball') sc.scorch(e.x, e.z, e.r * .6); }
     else if (e.t === 'meteor') { sc.flash(e.x, .5, e.z, 1.8, [1, .45, .12], .35); sc.burst(e.x, .3, e.z, 12, [1, .5, .15], 8, .16, true); sc.scorch(e.x, e.z, 1.4); sc.smoke(e.x, .5, e.z, 2, 1.8); sc.shake = Math.max(sc.shake, .25); }
     else if (e.t === 'build') { sc.burst(e.x, .4, e.z, 26, [1, .85, .35], 6, .13, true); sc.smoke(e.x, .3, e.z, 6, 2.2, [.85, .75, .6]); sc.rings.push({ x: e.x, z: e.z, r: 2.6, l: .45, m: .45, c: [1, .9, .5] }); sc.label(e.x, 3.2, e.z, e.k === 'base' ? D.BASE_UP[e.lv - 1] : e.lv > 1 ? 'Lv' + e.lv : D.NAMES[e.k] + ' 完成', '#ffe34d', .8, 1.3); }
+    else if (e.t === 'cure') { sc.rings.push({ x: e.x, z: e.z, r: 4.4, l: .5, m: .5, c: [.4, 1, .6] }); sc.burst(e.x, 1, e.z, 8, [.4, 1, .6], 4, .1, true); }
+    else if (e.t === 'guard') { sc.label(e.x, 2, e.z, '盾!', '#cfe2ff', .7, .7); sc.burst(e.x, .8, e.z, 6, [.8, .9, 1], 5, .1, true); }
+    else if (e.t === 'hex') { sc.label(e.x, 3.6, e.z, '塔が封印された', '#e2a8ff', .8, 1.4); sc.burst(e.x, 2, e.z, 22, [.75, .35, 1], 5, .14, true); }
+    else if (e.t === 'stun') sc.label(e.x, 2.8, e.z, '気絶!', '#ffd23a', 1.1, 1.4);
+    else if (e.t === 'rage') { sc.label(e.x, 4.6, e.z, '怒り ×' + e.n, '#ff8a4a', .9, 1.1); sc.rings.push({ x: e.x, z: e.z, r: 4, l: .5, m: .5, c: [1, .4, .1] }); }
+    else if (e.t === 'bossSkill') { sc.label(e.x, 5, e.z, D.BOSS_SKILL[e.k].name + '!', '#ff7a5a', 1.1, 1.8); sc.rings.push({ x: e.x, z: e.z, r: 9, l: .7, m: .7, c: e.k === 'crab' ? [.9, .6, .2] : [1, .3, .15] }); sc.shake = Math.max(sc.shake, .4); }
+    else if (e.t === 'slam') { sc.shake = .7; sc.flash(e.x, .4, e.z, e.r, [1, .6, .3], .3); sc.burst(e.x, .3, e.z, 24, [.5, .44, .4], 8, .28); sc.smoke(e.x, .4, e.z, 6, e.r * 1.4, [.6, .54, .46]); sc.scorch(e.x, e.z, e.r * .8); sc.rings.push({ x: e.x, z: e.z, r: e.r * 1.5, l: .4, m: .4, c: [1, .5, .25] }); }
     else if (e.t === 'pay') sc.parts.push({ x: e.x, y: .3, z: e.z, vx: 0, vy: 5, vz: 0, l: .3, m: .3, s: .6, coin: true });
     else if (e.t === 'slash') { sc.rings.push({ x: e.x, z: e.z, r: 3.6, l: .3, m: .3, c: [1, .95, .6] }); sc.flash(e.x, .6, e.z, 2, [1, .9, .5], .2); }
     else if (e.t === 'heal') { sc.burst(e.x, 1, e.z, 16, [.4, 1, .6], 4, .1, true); sc.burst(0, 3, 0, 20, [.4, 1, .6], 4, .1, true); }
@@ -126,8 +133,11 @@ export function drawDef(sc, run, dt, o = {}) {
     const a = run.lanes[f.lane] + Math.sin(f.ph) * .1, h = Math.max(0, f.hit) * .6, ph = t * (f.k === 'wolf' ? 15 : 9) + f.ph, i = Math.min(.75, f.slow), fly = D.FOES[f.k].fly;
     const c = f.k === 'eagle' ? [.95, .7, .25] : f.k === 'bat' ? [.62, .32, .8] : RED, m = c.map((v, j) => v * (1 - i) + ICE[j] * i), lunge = Math.max(0, f.atk) * .3;
     if (f.k === 'boss') { boss = f; continue; }
-    const s = f.k === 'heavy' ? 1.05 : f.k === 'eagle' ? 1.7 : f.k === 'ram' ? .95 : .84 + (f.ph % .12);
+    const s = f.k === 'heavy' || f.k === 'shield' ? 1.1 : f.k === 'priest' || f.k === 'hexer' ? 1.12 : f.k === 'eagle' ? 1.7 : f.k === 'ram' ? .95 : .84 + (f.ph % .12);
     R.add(f.k === 'eagle' ? 'bat' : f.k, f.x - Math.sin(a) * lunge, fly ? 1.9 + Math.sin(t * 3 + f.ph) * .2 : Math.abs(Math.cos(ph)) * .06, f.z - Math.cos(a) * lunge, a, s, s, s, ...m, 1, h + i * .25, fly ? t * 14 + f.ph : ph);
+    if (f.sh > 0) R.add('glow', f.x - Math.sin(a) * .5, .8, f.z - Math.cos(a) * .5, a, .7, .85, .3, .6, .85, 1, .3 + .1 * Math.sin(t * 12));
+    else if (f.k === 'priest') R.add('disc', f.x, .05, f.z, 0, 4.4, 1, 4.4, .3, 1, .5, .07 + .03 * Math.sin(t * 4)); else if (f.k === 'hexer') R.add('glow', f.x, 1.8, f.z, 0, .4, .4, .4, .8, .4, 1, .5);
+    if (run.rally > 0 && f.k !== 'foot') R.add('glow', f.x, .3, f.z, 0, .5, .3, .5, 1, .3, .1, .4);
   }
   if (!o.idle && run.state !== 'won') for (let l = 0; l < run.L; l++) {                    // 出番を待つ後続の大軍
     let n = 0; const w = wv && run.wi < wv.length ? wv : run.waves[run.wave + 1]; if (!w) continue;
@@ -140,7 +150,7 @@ export function drawDef(sc, run, dt, o = {}) {
     sc.boss({ kind: boss.boss, x: boss.x, z: boss.z, hp: boss.hp, max: boss.max, hit: boss.hit, scale: 1.45, yaw: run.lanes[boss.lane], walk: boss.d > 3.6 }, 0);
   }
   // 味方
-  for (const q of run.troops) { const p = q.moving ? t * 11 + q.ph : 0, l = Math.max(0, q.sw || 0) * .3; const g = .92 + q.home.lv * .05, c = q.guard ? GUARD : BLUE; R.add('foot', q.x - Math.sin(q.yaw) * l, 0, q.z - Math.cos(q.yaw) * l, q.yaw, g, g, g, ...c, 1, Math.max(0, q.hit) * .5, p); }
+  for (const q of run.troops) { const p = q.moving ? t * 11 + q.ph : 0, l = Math.max(0, q.sw || 0) * .3; const g = .92 + q.home.lv * .05, c = q.guard ? GUARD : q.home.branch === 'bow' ? BOW : q.home.branch === 'wall' ? NAVY : BLUE; if (q.stun > 0) R.add('coin', q.x, 1.4, q.z, t * 9, .4, .4, .4, 1, 1, 1, 1, .4); R.add('foot', q.x - Math.sin(q.yaw) * l, 0, q.z - Math.cos(q.yaw) * l, q.yaw, g, g, g, ...c, 1, Math.max(0, q.hit) * .5, p); }
   for (const h of run.heroes) if (!(h.down > 0)) { const c = { gail: [.25, .72, .4], bram: [.25, .42, .9], sera: [1, .85, .5] }[h.id], l = Math.max(0, h.sw || 0) * .5; R.add('q_' + h.id, h.x - Math.sin(h.yaw) * l, 0, h.z - Math.cos(h.yaw) * l, h.yaw, 1.15, 1.15, 1.15, ...c, 1.3, Math.max(0, h.hit) * .5, h.moving ? t * 11 : 0); R.add('disc', h.x, .05, h.z, 0, .7, 1, .7, ...c, .35); }
   if (!(k.down > 0)) {
     const mv = Math.hypot(k.vx, k.vz) > .5;
@@ -154,7 +164,13 @@ export function drawDef(sc, run, dt, o = {}) {
     if (s.kind === 'arrow' || s.kind === 'bolt') { R.add('arrowS', x, y, z, yaw, 1.2, 1.2, 1.1, 1, 1, 1, 1, .3); R.add('bolt', x + Math.sin(yaw) * .7, y, z + Math.cos(yaw) * .7, yaw, .05, .05, s.kind === 'bolt' ? 2.4 : 1.1, 1, s.kind === 'bolt' ? .75 : .95, s.kind === 'bolt' ? .3 : .75, .5); }
     else { const c = { fireball: [1, .45, .1], iceball: [.5, .85, 1], holy: [1, .95, .6] }[s.kind]; if (s.kind !== 'holy') R.add('shell', x, y, z, yaw, 1.5, 1.5, 1.1, 1, 1, 1); if (c) R.add('glow', x, y, z, 0, .42, .42, .42, ...c, .9); }
   }
-  for (const z of run.zones) { const c = z.k === 'fire' ? [1, .35, .1] : [.5, .85, 1]; R.add('disc', z.x, .06, z.z, 0, z.r, 1, z.r, ...c, .28 + .08 * Math.sin(t * 15)); if (z.k === 'ice') for (let i = 0; i < 8; i++) { const a = i * .785 + t, r = z.r * (.4 + hash(i) * .5); R.add('glow', z.x + Math.cos(a) * r, .4 + hash(i + 3), z.z + Math.sin(a) * r, 0, .16, .3, .16, .7, .95, 1, .8); } }
+  if (k.stun > 0) for (let i = 0; i < 4; i++) { const a = t * 6 + i * 1.571; R.add('coin', k.x + Math.cos(a) * .55, 2.3, k.z + Math.sin(a) * .55, a, .5, .5, .5, 1, 1, 1, 1, .5); }
+  for (const w of run.warns) {                              // ボスの予告攻撃
+    const q = 1 - w.t / w.dur; R.add('disc', w.x, .05, w.z, 0, w.r, 1, w.r, 1, .16, .1, .4); R.add('disc', w.x, .065, w.z, 0, w.r * q, 1, w.r * q, 1, .35, .1, .4 + .2 * Math.sin(t * 22));
+    const x = w.sx + (w.x - w.sx) * q, z = w.sz + (w.z - w.sz) * q, y = 2.5 * (1 - q) + Math.sin(q * 3.14) * 6; R.add('rock', x, y, z, t * 7, .8, .9, .9, .55, .48, .42); if (Math.random() < .4) sc.smoke(x, y, z, 1, .6, [.5, .45, .4]);
+  }
+  for (const p of run.plots) if (p.lv && run.open(p) && (p.hex > 0 || p.rust > 0)) { const c = p.hex > 0 ? [.75, .3, 1] : [1, .6, .15]; for (let i = 0; i < 5; i++) { const a = t * 2.4 + i * 1.257; R.add('glow', p.x + Math.cos(a) * 1, .5 + i * .5, p.z + Math.sin(a) * 1, 0, .2, .34, .2, ...c, .7); } R.add('disc', p.x, .06, p.z, 0, 1.4, 1, 1.4, ...c, .4); }
+  for (const z of run.zones) { if (z.k === 'burn') { for (let i = 0; i < 5; i++) { const a = i * 1.257 + z.x, r = z.r * .6 * hash(i + 2); R.add('glow', z.x + Math.cos(a) * r, .25 + .12 * Math.sin(t * 9 + i * 2), z.z + Math.sin(a) * r, 0, .32, .5 * Math.min(1, z.t), .32, 1, .42, .1, .55); } R.add('disc', z.x, .05, z.z, 0, z.r, 1, z.r, 1, .3, .08, .16); continue; } const c = z.k === 'fire' ? [1, .35, .1] : [.5, .85, 1]; R.add('disc', z.x, .06, z.z, 0, z.r, 1, z.r, ...c, .28 + .08 * Math.sin(t * 15)); if (z.k === 'ice') for (let i = 0; i < 8; i++) { const a = i * .785 + t, r = z.r * (.4 + hash(i) * .5); R.add('glow', z.x + Math.cos(a) * r, .4 + hash(i + 3), z.z + Math.sin(a) * r, 0, .16, .3, .16, .7, .95, 1, .8); } }
   sc.ground(); sc.fx();
   R.render(sc.cam, look.th, sc.sets, 0, t, -9);
 
@@ -168,10 +184,16 @@ export function drawDef(sc, run, dt, o = {}) {
     const near = Math.hypot(run.king.x - at.x, run.king.z - at.z) < 3.4;
     if (near || ((!p.lv || p.base) && Math.hypot(p.x - run.king.x, p.z - run.king.z) < 9)) sc.text(p.k === 'land' ? '領地拡大' : p.base ? D.BASE_UP[run.baseLv] : p.lv ? `強化 Lv${p.lv + 1}` : D.NAMES[p.k], q.x, q.y + q.s * 1.28, Math.max(11, q.s * .36), '#fff');
   }
-  for (const f of run.foes) if (f.k !== 'foot' && f.k !== 'boss' && f.hp < f.max && f.k !== 'wolf' && f.k !== 'bat') { const p = sc.project(f.x, f.k === 'eagle' ? 3 : 2, f.z); if (p) sc.bar(p.x, p.y, p.s * 1.2, 4, f.hp / f.max, '#ff5252'); }
+  for (const f of run.foes) if (f.k !== 'foot' && f.k !== 'boss' && f.hp < f.max && f.k !== 'wolf' && f.k !== 'bat') { if (f.k === 'priest' || f.k === 'hexer') { const q = sc.project(f.x, 2.7, f.z); if (q) sc.text('▼', q.x, q.y, 16, f.k === 'priest' ? '#7dffb0' : '#e2a8ff'); } const p = sc.project(f.x, f.k === 'eagle' ? 3 : 2, f.z); if (p) sc.bar(p.x, p.y, p.s * 1.2, 4, f.hp / f.max, '#ff5252'); }
   for (const p of run.plots) if (p.pile > 9 && run.open(p)) { const h = run.heap(p), q = sc.project(h.x, 1.5 + Math.min(.9, p.pile / 300), h.z); if (q && q.x > -20 && q.x < sc.w + 20 && q.y > 50) { const z = Math.min(24, 13 + p.pile / 60); coinDot(c, q.x - String(p.pile).length * z * .32 - 5, q.y, z * .42); sc.text(num(p.pile), q.x + z * .3, q.y, z, '#ffe34d'); } }
   { const p = sc.project(0, 4.7, 0); if (p) { sc.bar(p.x, p.y, 84, 9, run.rate, run.rate >= .8 ? '#4be37a' : run.rate >= .4 ? '#ffc928' : '#ff4b3a'); sc.text(`本丸 ${Math.ceil(run.rate * 100)}%`, p.x, p.y - 13, 13, '#fff'); } }
   if (!(k.down > 0) && k.hp < k.max * .98) { const p = sc.project(k.x, 2.5, k.z); if (p) sc.bar(p.x, p.y, 46, 6, k.hp / k.max, '#5fb4ff'); }
+  // 次の波の予告: どの道に何が来るか
+  { const w = run.waves[run.wave + 1], cur = run.waves[run.wave]; if (w && run.state === 'run' && (!cur || run.wi >= cur.length) && run.foes.length < 14) for (let l = 0; l < run.L; l++) {
+    const a = w.filter((q) => q.lane === l); if (!a.length) continue; const g = run.gate(l) - 1, S = Math.sin(run.lanes[l]), C = Math.cos(run.lanes[l]); let q = sc.project(S * g, 1.2, C * g); if (!q) continue;
+    const kinds = ['boss', 'hexer', 'priest', 'shield', 'eagle', 'ram', 'bat'].filter((k) => a.some((o) => o.k === k)).slice(0, 2).map((k) => (k === 'boss' ? 'ボス' : D.KEY[k][0])), tx = `次 ${a.length}体`, x = Math.max(64, Math.min(sc.w - 64, q.x)), y = Math.max(118, Math.min(sc.h - 150, q.y));
+    c.fillStyle = 'rgba(150,24,16,.86)'; c.beginPath(); c.roundRect?.(x - 58, y - 16, 116, kinds.length ? 44 : 30, 10); c.fill(); sc.text(tx, x, y, 16, '#fff'); if (kinds.length) sc.text(kinds.join('・'), x, y + 17, kinds.join('').length > 6 ? 11 : 13, '#ffe34d');
+  } }
   // 画面の外から来る敵の方角
   for (let l = 0; l < run.L; l++) {
     const a = run.foes.filter((f) => f.lane === l); if (!a.length) continue;
@@ -191,11 +213,11 @@ export function fxRoad(sc, ev) {
   let n = 0;
   for (const e of ev) {
     const z = -(e.z ?? 0), x = e.x ?? R2.RX;
-    if (e.t === 'gate') { if (n++ < 2) { sc.burst(x, .8, -R2.GATE, 5, [.75, .4, 1], 5, .1, true); sc.label(x, 1.9, -R2.GATE - .5, '+' + num(e.n), '#cfe2ff', .62, .55); } }
+    if (e.t === 'gate') { if (n++ < 2) { sc.burst(x, .8, -R2.GATE, 5, [.75, .4, 1], 5, .1, true); sc.label(x, 1.9, -R2.GATE - .5, '+' + num(e.n), e.core ? '#ffe34d' : '#cfe2ff', e.core ? .85 : .62, .55); if (e.core) sc.burst(x, .9, -R2.GATE, 6, [1, .85, .3], 6, .13, true); } }
     else if (e.t === 'bad') { sc.burst(x, .8, -R2.BAD, 8, [1, .25, .2], 5, .12, true); sc.label(x, 1.9, -R2.BAD, '半減', '#ff6a5a', .7, .6); }
     else if (e.t === 'hit') sc.burst(x, .8, z + .8, 3, [.6, .8, 1], 5, .1, true);
     else if (e.t === 'plus') { if (n++ < 6) sc.burst(x + off(e.z), .8, z, 3, [.8, .45, 1], 4, .1, true); }
-    else if (e.t === 'take') { sc.burst(R2.RX, 1.2, z, 40, [1, .85, .35], 8, .16, true); sc.burst(R2.RX, .7, z, 18, [.95, .96, 1], 7, .24); sc.flash(R2.RX, 1.2, z, 2.4, [1, .85, .4], .35); sc.label(0, 3.2, -6, R2.REWARDS[e.k].name + '!', '#ffe34d', 1.15, 1.4); sc.labels.at(-1).z = -14; sc.shake = Math.max(sc.shake, .3); }
+    else if (e.t === 'take') { sc.burst(e.x ?? R2.RX, 1.2, z, 40, [1, .85, .35], 8, .16, true); sc.burst(R2.RX, .7, z, 18, [.95, .96, 1], 7, .24); sc.flash(R2.RX, 1.2, z, 2.4, [1, .85, .4], .35); sc.label(0, 3.2, -6, R2.REWARDS[e.k].name + '!', '#ffe34d', 1.15, 1.4); sc.labels.at(-1).z = -14; sc.shake = Math.max(sc.shake, .3); }
     else if (e.t === 'door') { sc.burst(R2.RX, 1, -R2.DOOR_Z, 44, [.72, .46, .24], 9, .28); sc.label(R2.RX, 3, -R2.DOOR_Z, '突破! +10ラッシュ', '#ffe34d', 1.1, 1.8); sc.shake = .5; }
     else if (e.t === 'castle') { if (Math.random() < .35) { const X = (Math.random() - .5) * 9; sc.flash(X, 1 + Math.random() * 3, -R2.FAR + .5, .8, [1, .6, .25], .2); sc.burst(X, 1.5, -R2.FAR + .6, 3, [.5, .42, .46], 6, .24); } }
     else if (e.t === 'giant') { sc.burst(e.x, 1, z, e.boss ? 40 : 18, [.9, .25, .18], 8, .24); sc.flash(e.x, 1, z, e.boss ? 3 : 1.6, [1, .6, .3], .35); if (e.boss) sc.landed = false; }
@@ -247,11 +269,12 @@ export function drawRoad(sc, run, dt, o = {}) {
   // 左のゲート
   const pan = (x, z, w, h, c, a = .62, y = .08) => { R.add('panel', x, y, z, 0, w, h, 1, ...c, a); R.add('path', x, .03, z + .5, 0, w, 1, 1, ...c, .22); };
   { const p = 1 + .03 * Math.sin(t * 5); pan(R2.LX, -R2.GATE, 4.75, 1.45 * p, VIOLET); for (const s of [-1, 1]) R.add('post', R2.LX + s * 2.42, 0, -R2.GATE, 0, .8, .78, .8, .7, .3, 1); }
+  if (run.core !== null) { const q = .7 + .3 * Math.sin(t * 7); pan(run.core, -R2.GATE + .06, R2.CORE * 2, 1.5, [1, .78, .15], .5 * q + .2); R.add('glow', run.core, .8, -R2.GATE, 0, .6, .9, .3, 1, .8, .25, .4 * q); }
   if (run.bad) { pan(run.bad.x, -R2.BAD, 1.7, 1.05, [1, .15 + run.badHit * .3, .12], .68); for (const s of [-1, 1]) R.add('post', run.bad.x + s * .88, 0, -R2.BAD, 0, .55, .55, .55, 1, .2, .15); }
   // 右の道
   for (const b of run.blocks) if (b.hp > 0) {
     const f = Math.max(0, b.hit), s = 1 + f * .03, y = 1.27 + Math.abs(Math.sin(t * 2 + b.z)) * .05;
-    R.add('numblock', R2.RX, 0, -b.z, 0, 1.12 * s, s, s, 1, 1, 1, 1, f * .4); R.add('r_' + b.k, R2.RX, y, -b.z, Math.sin(t * 1.2 + b.z) * .35, 1.2, 1.2, 1.2, 1, 1, 1, 1, f * .2);
+    R.add('numblock', b.x, 0, -b.z, 0, .575 * s, s, s, 1, 1, 1, 1, f * .4); R.add('r_' + b.k, b.x, y, -b.z, Math.sin(t * 1.2 + b.z) * .35, 1.08, 1.08, 1.08, 1, 1, 1, 1, f * .2);
   }
   if (!run.door.open) { const f = Math.max(0, run.door.hit); R.add('doorW', R2.RX + off(R2.DOOR_Z), 0, -R2.DOOR_Z, 0, .92, 1, 1, 1, 1, 1, 1, f * .3); }
   R2.PLUS_Z.forEach((z, i) => { const c = run.door.open ? VIOLET.map((v) => Math.min(1, v + .12 + .1 * Math.sin(t * 9 - i))) : VIOLET; pan(R2.RX + off(z), -z, 4.6, 1.35, c, .6); for (const s of [-1, 1]) R.add('post', R2.RX + off(z) + s * 2.35, 0, -z, 0, .6, .72, .6, .7, .3, 1); });
@@ -274,9 +297,11 @@ export function drawRoad(sc, run, dt, o = {}) {
   for (let i = R2.PLUS_Z.length; i--;) { const z = R2.PLUS_Z[i]; put('+10', R2.RX + off(z), .78, -z, .95); }
   put('×' + run.mult, R2.LX, .82, -R2.GATE, 1.25);
   if (run.bad) put('÷2', run.bad.x, .62, -R2.BAD, .8, '#fff', 'rgba(110,0,0,.9)');
-  if (o.idle) { for (const b of run.blocks) put(num(b.hp), R2.RX, .62, -b.z + .7, 1.05, '#fff', '#1b2230'); return; }
+  if (run.core !== null) put('×1.4', run.core, 2.15, -R2.GATE, .5, '#ffe34d');
+  if (o.idle) { for (const b of run.blocks) put(num(b.hp), b.x, .62, -b.z + .7, .8, '#fff', '#1b2230'); return; }
   if (!run.door.open && !run.blocks.some((b) => b.hp > 0)) put(num(run.door.hp), R2.RX + .6, 1, -R2.DOOR_Z + .3, 1.2, '#fff', '#3b2010');
-  for (const b of [...run.blocks].reverse()) if (b.hp > 0) put(num(b.hp), R2.RX, .62, -b.z + .7, 1.05 * (1 + Math.max(0, b.hit) * .06), '#fff', '#1b2230');
+  for (const b of [...run.blocks].reverse()) if (b.hp > 0) put(num(b.hp), b.x, .62, -b.z + .7, .8 * (1 + Math.max(0, b.hit) * .06), '#fff', '#1b2230');
+  { const row = run.blocks.find((q) => q.hp > 0)?.row; for (const b of run.blocks) if (b.row === row && b.hp > 0) put(R2.REWARDS[b.k].name, b.x, 2.05, -b.z, .42, '#ffe34d'); }
   for (const b of run.boars) put(num(b.hp), b.x, b.big ? 2 : 1.4, -b.z, .7, '#ffd9c9', '#4a1408');
   for (const g of run.giants) { const p = sc.project(g.x - off(g.z), g.boss ? 4.4 : 3, -g.z); if (p) sc.bar(p.x, p.y, g.boss ? 90 : p.s * 1.5, g.boss ? 9 : 4, g.hp / g.max, '#ff5252'); }
   { const b = run.sum(run.blue), e = run.sum(run.red); if (b > 1) { const z = Math.min(run.front - 1.5, 26); put(num(b), R2.LX - off(z), 1.5, -Math.max(z, 5), .8, '#cfe4ff', 'rgba(8,34,92,.95)'); } if (e > 1) { const z = Math.max(8, Math.min(34, run.front + 3)); put(num(e), R2.LX - off(z), 1.7, -z, .8, '#ffd2cc', 'rgba(92,8,8,.95)'); } }

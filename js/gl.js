@@ -244,7 +244,7 @@ export class Renderer {
     for (const k of names) {
       const B = this.batches[k];
       if (!B.n) continue;
-      const m = low || B.n > 80 ? B.lo : B;      // 大群は簡易モデルで軽くする
+      const m = low || B.n > 130 ? B.lo : B;      // 大群は簡易モデルで軽くする
       gl.bindVertexArray(m.vao);
       gl.drawArraysInstanced(gl.TRIANGLES, 0, m.count, B.n);
     }
@@ -326,7 +326,7 @@ export class Renderer {
     const old = this.fbo;
     if (old) { old.tex.forEach((t) => gl.deleteTexture(t)); old.fb.forEach((f) => gl.deleteFramebuffer(f)); old.rb.forEach((r) => gl.deleteRenderbuffer(r)); }
     const F = this.fbo = { w, h, tex: [], fb: [], rb: [], bw: Math.max(1, w >> 2), bh: Math.max(1, h >> 2) };
-    const n = Math.min(4, gl.getParameter(gl.MAX_SAMPLES));
+    const n = Math.min(w * h > 1.9e6 ? 2 : 4, gl.getParameter(gl.MAX_SAMPLES));     // 高精細な時は2回で十分
     const rb = (fmt, at) => { const r = gl.createRenderbuffer(); F.rb.push(r); gl.bindRenderbuffer(gl.RENDERBUFFER, r); gl.renderbufferStorageMultisample(gl.RENDERBUFFER, n, fmt, w, h); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, at, gl.RENDERBUFFER, r); };
     F.ms = gl.createFramebuffer(); F.fb.push(F.ms); gl.bindFramebuffer(gl.FRAMEBUFFER, F.ms);
     rb(gl.RGBA8, gl.COLOR_ATTACHMENT0); rb(gl.DEPTH24_STENCIL8, gl.DEPTH_STENCIL_ATTACHMENT);

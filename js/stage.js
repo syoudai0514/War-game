@@ -14,21 +14,26 @@ export function rng(seed) {
 }
 
 // G=ゲート H=大群 C=武器箱+大群 T=爆薬+大群 E=強敵 W=箱の壁 R=突撃隊 P=能力選択
+// K=檻の味方+大群 B=貫通弾と樽の列 S=分かれ道(増える側ほど敵が多い)
 const SCRIPT = {
   1: 'GHCPGHGH',
-  2: 'GHCTGPHGHGH',
-  3: 'GHCGWPHGTHGC',
+  2: 'GHCTGPKGHGH',
+  3: 'GHCGBPHSTHGC',
+  4: 'GHCSKPHGTCHPGEHG',
 };
 const PATTERNS = [
-  'GHCGRPHGTCHPGEHG',
-  'GCHGTHPGWHCPGHEG',
-  'GHGCEPGRHCTPGWHG',
-  'GTHCGHPWGRCHPGEG',
+  'GHCGRPKGTCSPGEHG',
+  'GCHSTHPGBHCPGKEG',
+  'GHKCEPSRHCTPGWHG',
+  'GTHCGBPWGRCSPGEG',
+  'GHBCGPHSRCKPGETG',
+  'GCSHKPGWHCRPBGEG',
 ];
 
-export function buildStage(stage) {
-  const r = rng(stage * 7919 + 13);
-  const script = SCRIPT[stage] || PATTERNS[Math.floor(r() * PATTERNS.length)];
+/** seed を渡すと大会用の別コースになる */
+export function buildStage(stage, seed = 0) {
+  const r = rng(seed || stage * 7919 + 13);
+  const script = (!seed && SCRIPT[stage]) || PATTERNS[Math.floor(r() * PATTERNS.length)];
   const hp0 = stageHp(stage);
   const out = [], perks = [];
   let z = 26, combat = 0, gateNo = 0;
@@ -71,6 +76,28 @@ export function buildStage(stage) {
       else if (f < 0.7) { const s = side(); block('grunt', n >> 1, s * 2.4, 3.4); block('grunt', n >> 1, -s * 2.4, 3.4, 6); }
       else block('grunt', n, side() * 1.6, 3.6);
       combat++;
+    } else if (ch === 'K') {
+      // 檻の味方。強敵が見張っている
+      const s = side();
+      crate(s * 2.3, 2.3, 10, { kind: 'troops', cage: 1, n: 9 + combat * 2 }, 2);
+      if (combat > 2) enemy('brute', s * 2.3, -1.5);
+      block('grunt', Math.round(size() * 0.6), -s * 2, 4, 1);
+      combat++;
+    } else if (ch === 'B') {
+      // 手前の貫通弾を取ると、後ろに並ぶ樽をまとめて割れる
+      const s = side();
+      crate(s * 2.6, 1.7, 5, { kind: 'pierce' }, -2);
+      for (let i = 0; i < 4; i++) crate(s * 2.6, 1.7, 6 + i * 2.5, { kind: i === 3 ? 'weapon' : 'troops', barrel: 1, n: 3 + i * 2 + (combat >> 1) }, 4 + i * 3);
+      block('grunt', Math.round(size() * 0.6), -s * 2.4, 3.4, 5);
+      combat++;
+    } else if (ch === 'S') {
+      // 大きく増える側には大群、少しだけ増える側は手薄
+      const s = side(), big = { op: 'mul', v: 1.5 }, small = { op: 'add', v: 4 + gateNo };
+      add({ t: 'wall', z: z - 2, len: 17 });
+      block('grunt', Math.round(size() * 1.05), s * 2.4, 3.2, 1);
+      block('grunt', Math.round(size() * 0.22), -s * 2.4, 3.2, 4);
+      const gz = z; z += 14; add({ t: 'gate', z, a: s < 0 ? big : small, b: s < 0 ? small : big }); z = gz + 3;
+      gateNo++; combat++;
     } else if (ch === 'R') {
       block('runner', Math.round(size() * 0.9), side() * 1.5, 5);
       combat++;

@@ -5,8 +5,10 @@
 import * as D from './defense.js';
 import * as R from './road.js';
 import { drawDef, drawRoad, fxDef, fxRoad, bossName } from './modeview.js';
+import { BOSSES } from './bosses.js';
 import { fmt } from './balance.js';
 import * as P from './premium.js';
+import { defGuide, roadGuide } from './guide.js';
 
 const KEY = 'armyrush.modes.v1', $ = (id) => document.getElementById(id);
 const int = (v, lo, hi, d) => (Number.isFinite(+v) ? Math.min(hi, Math.max(lo, Math.floor(+v))) : d);
@@ -16,8 +18,10 @@ export function sanitizeModes(raw) {
     const s = q && typeof q === 'object' ? q : {}, up = {}, stars = {};
     for (const k of keys) up[k] = int(s.up?.[k], 0, 999, 0);
     for (let i = 1; i <= 80; i++) { const v = int(s.stars?.[i], 0, 3, 0); if (v) stars[i] = v; }
-    const open = int(s.open, 1, 80, 1);
-    return { open, stage: int(s.stage, 1, open, open), up, stars, mat: int(s.mat, 0, 1e12, 0), plays: int(s.plays, 0, 1e9, 0) };
+    const open = int(s.open, 1, 80, 1), hard = [{}, {}], met = {};
+    for (const j of [0, 1]) for (let i = 1; i <= 80; i++) { const v = int(s.hard?.[j]?.[i], 0, 3, 0); if (v) hard[j][i] = v; }
+    for (const k in D.KEY) if (s.met?.[k]) met[k] = 1;
+    return { hard, met, diff: int(s.diff, 0, 2, 0), open, stage: int(s.stage, 1, open, open), up, stars, mat: int(s.mat, 0, 1e12, 0), plays: int(s.plays, 0, 1e9, 0) };
   };
   return { def: one(o.def, Object.keys(D.GEAR)), road: one(o.road, Object.keys(R.UP)) };
 }
@@ -26,18 +30,18 @@ const MODE = {
   def: {
     title: '王国防衛戦', mat: 'ハンマー', names: D.GEAR, cost: D.gearCost, mul: D.gearBonus,
     effect: { weapon: '王の攻撃・体力', glove: '塔の攻撃', coat: '兵の攻撃・体力', boots: '英雄の攻撃・体力' },
-    make: (s, up, boost) => new D.Defense(s, up, undefined, { gold: boost ? 30 : 0 }), decide: D.decideDef, draw: drawDef, fx: fxDef, boost: '軍資金 +30',
-    about: (s) => [`敵 約${D.waves(s).flat().length}体・${D.wavesOf(s)}波`, '【' + D.mapOf(s).name + '】', D.lanesOf(s) + '方向から来る', s >= 3 ? '飛行する敵あり(大砲は当たらない)' : '', D.bossOf(s) ? 'ボス ' + bossName(D.bossOf(s)) : ''].filter(Boolean).join(' / '),
+    make: (s, up, boost, diff = 0) => new D.Defense(s, up, undefined, { gold: boost ? 30 : 0, diff }), decide: D.decideDef, draw: drawDef, fx: fxDef, boost: '軍資金 +30',
+    about: (s) => [`敵 約${D.waves(s).flat().length}体・${D.wavesOf(s)}波`, '【' + D.mapOf(s).name + '】', D.lanesOf(s) + '方向から来る'].join(' / '),
     win: D.hammers, lose: (r) => D.consolation(r.stage, r.wave),
     hint: 'コインの山に近づくと一気に回収!<br>緑のマスで領地が広がる',
   },
   road: {
     title: '王冠ロード', mat: '王冠', names: R.UP, cost: R.upCost, mul: R.upMul,
     effect: { pack: '1発の兵の数', rate: '撃つ速さ', power: '兵の強さ', wall: '城壁の体力', wing: '必殺技の威力' },
-    make: (s, up, boost) => new R.Road(s, up, undefined, { power: boost ? 1.3 : 1 }), decide: (r) => R.decideRoad(r, { near: 17, miss: 0 }), draw: drawRoad, fx: fxRoad, boost: '兵の強さ +30%',
-    about: (s) => ['左で兵を増やし、右で強化を取る', s >= 3 ? '猪が弾を吸う' : '', s >= 4 ? '動く「÷2」ゲートに注意' : '', s % 5 ? '' : 'ボス戦'].filter(Boolean).join(' / '),
+    make: (s, up, boost, diff = 0) => new R.Road(s, up, undefined, { power: boost ? 1.3 : 1, diff }), decide: (r) => R.decideRoad(r, { near: 17, miss: 0 }), draw: drawRoad, fx: fxRoad, boost: '兵の強さ +30%',
+    about: (s) => `【${R.ARMY[R.armyOf(s)].name}】 ${R.ARMY[R.armyOf(s)].tip}`,
     win: R.crowns, lose: (r) => R.consolation(r.stage, 1 - r.castle / r.maxCastle),
-    hint: '左右になぞって大砲を動かす。左=兵が増える 右=強化が取れる',
+    hint: '左=ゲートの金色を通すと1.4倍<br>右=並んだ強化のどちらかを選ぶ',
   },
 };
 const STEP = 1 / 60;
@@ -62,14 +66,26 @@ export function createModes(ctx) {
     if (id === 'def') { demo.baseLv = 2; demo.ring = Math.min(1, demo.maxRing); demo.coins = []; for (const p of demo.plots) if (!p.base && p.ring < 2) { p.lv = p.k === 'fire' || p.k === 'ice' ? 1 : 2; if (p.k === 'mine' || p.k === 'vault') p.pile = 260; } }
     else demo.blue.fill(0);
   }
+  /** 難易度ごとの★。ハードはノーマルを、ナイトメアはハードをクリアすると開く */
+  const starsOf = (s, d = s.diff) => (d ? s.hard[d - 1] : s.stars), can = (s, d) => !d || !!starsOf(s, d - 1)[s.stage];
+  const face = (k) => icon(k === 'eagle' ? 'bat' : k, k === 'eagle' ? [.95, .7, .25] : [.886, .227, .172], ({ foot: 3.6, bat: 3.7, wolf: 4.6, ram: 6, heavy: 5, eagle: 3.7 })[k] || (k in D.KEY ? 4.8 : 9), k in D.KEY ? .7 : 1.6, k in D.KEY ? 150 : 260);
+  function guide() {
+    sfx.tap(); const s = S();
+    dialog('guide', `<h2>攻略</h2>${id === 'def' ? defGuide(s.stage, face) : roadGuide(s.stage)}<button class="btn white" id="gx">とじる</button>`, { '#gx': closeDialog });
+  }
+  $('m-guide').onclick = guide; $('m-foes').onclick = guide;
   function draw() {
     if (ctx.screen() !== 'mode') return;
-    const s = S(), m = M(), n = s.stage, st = s.stars[n] || 0;
+    while (!can(S(), S().diff)) S().diff--;
+    const s = S(), m = M(), n = s.stage, st = starsOf(s)[n] || 0;
     $('m-title').textContent = m.title; $('m-mat').textContent = fmt(s.mat); $('m-credit').lastElementChild.previousElementSibling.textContent = fmt(meta.d.credits);
     $('m-matl').className = 'mat ' + id; $('m-matl').setAttribute('aria-label', m.mat);
     $('m-stage').innerHTML = `ステージ ${n}<span>${[1, 2, 3].map((i) => `<i class="${i <= st ? 'on' : ''}">★</i>`).join('')}</span>`;
     $('m-prev').disabled = n <= 1; $('m-next').disabled = n >= s.open;
     $('m-about').textContent = m.about(n);
+    $('m-diff').replaceChildren(...D.DIFF.map((d, i) => { const b = document.createElement('button'), ok = can(s, i); b.className = (s.diff === i ? 'on' : '') + (ok ? '' : ' off'); b.innerHTML = `${d.name}${i ? `<small>${ok ? '報酬×' + d.pay : '★1で開放'}</small>` : ''}`; b.onclick = () => { if (!ok) { sfx.no(); toast(`このステージの${D.DIFF[i - 1].name}をクリアすると開きます`); return; } s.diff = i; keep(); sfx.tap(); draw(); }; return b; }));
+    $('m-foes').hidden = id !== 'def';
+    if (id === 'def') { const l = D.threats(n), bo = D.bossOf(n); $('m-foes').innerHTML = [bo, ...l].filter(Boolean).slice(0, 5).map((k) => `<span class="${k === bo ? 'boss' : ''}"><img alt="" src="${face(k)}">${k === bo ? 'ボス' : D.KEY[k][0]}</span>`).join(''); }
     $('m-ups').replaceChildren(...Object.keys(m.names).map((k) => {
       const lv = s.up[k], c = m.cost(lv), b = document.createElement('button');
       b.className = 'mup' + (s.mat >= c ? '' : ' off');
@@ -77,8 +93,8 @@ export function createModes(ctx) {
       b.onclick = () => { if (s.mat < c) { sfx.no(); return; } s.mat -= c; s.up[k]++; keep(); sfx.merge(lv); draw(); };
       return b;
     }));
-    const pack = packOf(), can = Object.keys(m.names).some((k) => s.mat >= m.cost(s.up[k]));
-    $('m-all').classList.toggle('off', !can);
+    const pack = packOf(), able = Object.keys(m.names).some((k) => s.mat >= m.cost(s.up[k]));
+    $('m-all').classList.toggle('off', !able);
     $('m-buy').innerHTML = `<span><i class="mat ${id}"></i>+${fmt(pack)}</span>${price(500)}`;
     $('m-boost').classList.toggle('on', boost); $('m-boost').innerHTML = `<span>${boost ? '✓ ' : ''}${m.boost}</span>${price(100)}`;
   }
@@ -101,7 +117,8 @@ export function createModes(ctx) {
   function start() {
     clearTimeout(nextT); snd.unlock(); sfx.boss();
     const s = S(), b = boost && meta.spend(100);
-    run = M().make(s.stage, s.up, b); s.plays++; keep();
+    while (!can(s, s.diff)) s.diff--;
+    run = M().make(s.stage, s.up, b, s.diff); s.plays++; keep();
     if (boost && meta.d.credits < 100) boost = false;
     playing = true; paused = false; ended = 0; acc = 0; stick = drag = null; gaveUp = false; skillT = 0;
     scene.reset(); scene.fx0 = undefined; scene.bossDead = null; closeDialog(); ctx.setScreen('modeRun'); $('mhud').dataset.mode = id;
@@ -109,7 +126,7 @@ export function createModes(ctx) {
     $('mh-hint').innerHTML = M().hint; $('mh-hint').classList.toggle('on', s.plays < 4); hintT = 9;
     $('mh-skills').innerHTML = id === 'road' ? '<button class="sk wing" data-k="wing"><b>グリフォン</b></button>' : '<button class="sk fire" data-k="fire" hidden><b>隕石</b></button><button class="sk ice" data-k="ice" hidden><b>凍結</b></button>';
     $('mh-skills').querySelectorAll('.sk').forEach((e) => { e.addEventListener('pointerdown', (v) => { v.preventDefault(); if (run && !paused) useSkill(e.dataset.k); }); });
-    ctx.banner(`ステージ ${s.stage}`);
+    ctx.banner(`ステージ ${s.stage}${s.diff ? '\n' + D.DIFF[s.diff].name : ''}`); tipQ.length = 0; tipT = 0;
   }
   const useSkill = (k) => { if (k === 'wing' ? run.skill() : run.skill(k)) sfx.jet(); };
   function assist() { $('mh-auto').classList.toggle('on', auto); $('mh-fast').classList.toggle('on', fast); }
@@ -160,13 +177,21 @@ export function createModes(ctx) {
     if (auto) { run.choose(0); return; }
     stick = null; run.move(0, 0);
     const list = k.kind === 'hero' ? k.options.map((h) => ({ n: D.HEROES3[h].name, d: D.HEROES3[h].desc, i: icon('q_' + h, { gail: [.25, .72, .4], bram: [.25, .42, .9], sera: [1, .85, .5] }[h], 4.2, .7) }))
-      : D.BRANCH[k.plot.k].map((b) => ({ n: b.name, d: b.desc, i: icon('th_' + b.id, [1, 1, 1], 5.4, 2.1) }));
-    dialog('', `<h2>${k.kind === 'hero' ? '守護英雄を選べ' : '塔の進化を選べ'}</h2>${list.map((o) => `<button class="pick img"><img alt="" src="${o.i}"><b>${o.n}</b><span>${o.d}</span></button>`).join('')}`);
+      : D.BRANCH[k.plot.k].map((b) => ({ n: b.name, d: b.desc, i: k.plot.k === 'barracks' ? icon(b.id === 'bow' ? 'q_gail' : 'q_bram', b.id === 'bow' ? [.18, .68, .42] : [.12, .3, .7], 4.2, .7) : icon('th_' + b.id, [1, 1, 1], 5.4, 2.1) }));
+    dialog('', `<h2>${k.kind === 'hero' ? '守護英雄を選べ' : k.plot.k === 'barracks' ? '兵の進化を選べ' : '塔の進化を選べ'}</h2>${list.map((o) => `<button class="pick img"><img alt="" src="${o.i}"><b>${o.n}</b><span>${o.d}</span></button>`).join('')}`);
     const at = performance.now();
     $('modal').querySelectorAll('.pick').forEach((b, i) => { b.onclick = () => { if (performance.now() - at < 260) return; run.choose(i); closeDialog(); sfx.gate(true); }; });
   }
-  const icons = new Map();
-  const icon = (n, c, dist, cy) => { if (!icons.has(n)) icons.set(n, renderer.icon(n, c, 150, { dist, cy, yaw: 2.6 })); return icons.get(n); };
+  const icons = new Map(), tipQ = []; let tipT = 0;
+  const icon = (n, c, dist, cy, size = 220) => { const q = n + c; if (!icons.has(q)) icons.set(q, renderer.icon(n, BOSSES[n] ? [1, 1, 1] : c, size, { dist, cy, phase: n === 'bat' ? -.7 : 0, yaw: BOSSES[n] ? Math.PI - .38 : 2.6, extra: (BOSSES[n]?.parts || []).map((p) => [n + '_' + p, 0, 0, 0, Math.PI - .38, 1, 1, 1, 1, 1, 1, 1, 0, p === 'w' ? .5 : .1]) })); return icons.get(q); };
+  /** 初めて出会った敵は、弱点を短く知らせる(操作は止めない) */
+  function meet(dt) {
+    const s = S();
+    if (id === 'def') for (const f of run.foes) if (f.k !== 'foot' && D.KEY[f.k] && !s.met[f.k] && f.d < run.gate(f.lane) + 6) { s.met[f.k] = 1; keep(); tipQ.push(f.k); }
+    if ((tipT -= dt) > 0) return;
+    const k = tipQ.shift(), e = $('mh-tip'); e.classList.toggle('on', !!k); if (!k) { tipT = 0; return; }
+    e.innerHTML = `<img alt="" src="${face(k)}"><div><b>新しい敵 ${D.KEY[k][0]}</b><span>${D.KEY[k][1]}</span></div>`; tipT = 5.5; $('mh-hint').classList.remove('on'); sfx.warn();
+  }
 
   function drain() {
     const ev = run.events; if (!ev.length) return;
@@ -187,6 +212,7 @@ export function createModes(ctx) {
       else if (t === 'wave') { ctx.banner(e.n === run.waves.length - 1 ? '最後の波' : `第${e.n + 1}波`); sfx.warn(); }
       else if (t === 'surge') { if (e.n > 1) sfx.warn(); }
       else if (t === 'rush') { ctx.banner('総攻撃!'); sfx.win(); }
+      else if (t === 'bossSkill') { sfx.boss(); if (e.k === 'golem' || e.k === 'mech') sfx.warn(); } else if (t === 'slam') sfx.boom(true); else if (t === 'stun') sfx.hurt(); else if (t === 'hex') sfx.no();
       else if (t === 'boss') { sfx.boss(); snd.music('boss'); ctx.banner(e.kind ? bossName(e.kind) : 'ボス襲来'); }
       else if (t === 'pick') showPick();
       else if (t === 'won') { snd.music(null); sfx.boom(true); setTimeout(sfx.win, 500); }
@@ -202,10 +228,10 @@ export function createModes(ctx) {
         '#r1': () => { if (meta.spend(P.REVIVE) && r.revive()) { ended = 0; closeDialog(); snd.music('battle'); } }, '#r2': () => { gaveUp = true; result(); } });
       return;
     }
-    const wall = id === 'def' ? r.rate : r.wall / r.maxWall, st = !won ? 0 : wall >= .8 ? 3 : wall >= .4 ? 2 : 1, more = Math.max(0, st - (s.stars[r.stage] || 0));
-    const got = won ? m.win(r.stage) + Math.round(m.win(r.stage) * .2 * more) : m.lose(r);
+    const wall = id === 'def' ? r.rate : r.wall / r.maxWall, st = !won ? 0 : wall >= .8 ? 3 : wall >= .4 ? 2 : 1, rec = starsOf(s), pay = D.DIFF[s.diff].pay, more = Math.max(0, st - (rec[r.stage] || 0));
+    const got = Math.round((won ? m.win(r.stage) * (1 + .2 * more) : m.lose(r)) * pay);
     s.mat += got;
-    if (won) { s.stars[r.stage] = Math.max(s.stars[r.stage] || 0, st); if (r.stage === s.open && s.open < 80) s.open++; if (s.stage < s.open) s.stage++; }
+    if (won) { rec[r.stage] = Math.max(rec[r.stage] || 0, st); if (r.stage === s.open && s.open < 80) s.open++; if (s.stage < s.open) s.stage++; }
     keep();
     const row = `<div class="gain"><i class="mat ${id}"></i>+${fmt(got)}</div><div class="stats"><div>撃破<b>${fmt(r.kills)}</b></div><div>${id === 'def' ? '本丸' : '城壁'}<b>${Math.ceil(wall * 100)}%</b></div><div>時間<b>${Math.round(r.time)}秒</b></div></div>`;
     if (won) {
@@ -250,6 +276,7 @@ export function createModes(ctx) {
       drain();
       if (run.state === 'won' || run.state === 'lost') { ended += dt; if (ended > 1.3 && ended < 99) { ended = 99; result(); } }
     }
+    if (!paused && run.state === 'run') meet(dt);
     M().draw(scene, run, paused || run.state === 'pick' ? 0 : dt, { stick }); hud(paused ? 0 : dt);
   }
   return { open, draw, frame, pause, start, get run() { return run; }, get playing() { return playing; }, stop() { playing = false; run = demo = null; clearTimeout(nextT); }, save: () => save, set auto(v) { auto = v; }, info: () => ({ def: save.def, road: save.road }) };

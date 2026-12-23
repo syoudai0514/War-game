@@ -19,7 +19,7 @@
   <meta property="og:image" content="https://syoudai0514.github.io/War-game/icons/og.png">
   <meta name="twitter:card" content="summary_large_image">
   <meta property="og:url" content="https://syoudai0514.github.io/War-game/">
-  <link rel="stylesheet" href="css/style.css?v=9">
+  <link rel="stylesheet" href="css/style.css?v=10">
 </head>
 <body>
   <div id="app" data-screen="lobby">
@@ -41,7 +41,9 @@
       <div id="mpanel">
         <h2 id="m-title"></h2>
         <div class="stg"><button id="m-prev" aria-label="前のステージ">◀</button><div id="m-stage"></div><button id="m-next" aria-label="次のステージ">▶</button></div>
-        <p id="m-about"></p>
+        <div id="m-diff" role="group" aria-label="難易度"></div>
+        <div class="info"><p id="m-about"></p><button id="m-guide">攻略</button></div>
+        <button id="m-foes" aria-label="出てくる敵と弱点を見る"></button>
         <div id="m-ups"></div>
         <div class="trio"><button id="m-all" class="btn blue">まとめて強化</button><button id="m-buy" class="btn violet"></button><button id="m-boost" class="btn dark"></button></div>
         <button id="m-go" class="btn red">出撃</button>
@@ -57,6 +59,7 @@
       <button id="mute" aria-label="音の切り替え"></button>
     </header>
     <div id="world"><button id="tolobby">◀ ゲーム選択</button><span id="vip"></span><b></b></div>
+    <div id="side"><button id="cupb"><b>大会</b><small id="cupleft"></small></button><button id="rguide"><b>攻略</b></button></div>
     <section id="base">
       <nav>
         <button data-tab="merge" class="on">合体</button>
@@ -100,6 +103,7 @@
       <div id="mh-info"></div>
       <button id="mh-next" hidden></button>
       <div id="mh-hint"></div>
+      <div id="mh-tip" role="status"></div>
       <div id="mh-wall"><u id="mh-wallb"></u><em id="mh-walln"></em></div>
       <div id="mh-assist"><button id="mh-auto">オート</button><button id="mh-fast">2倍速</button></div>
       <div id="mh-skills"></div>
@@ -109,6 +113,6 @@
     <div id="toast" role="status"></div>
     <div id="modal" hidden><div class="card"></div></div>
   </div>
-  <script type="module" src="js/main.js?v=9"></script>
+  <script type="module" src="js/main.js?v=10"></script>
 </body>
 </html>

@@ -42,7 +42,8 @@ export const NAMES = { arrow: '矢の塔', cannon: '大砲の塔', barracks: '�
 export const BASE_UP = ['守護英雄が参戦', '連射', '2人目の英雄', '薙ぎ払い', '3人目の英雄'];
 export const BRANCH = {
   arrow:    [{ id: 'sniper', name: '狙撃塔', desc: '一撃が重い。ボスと大型に強い' }, { id: 'ranger', name: '連弩塔', desc: '4体を同時に射る。群れと飛行に強い' }],
-  cannon:   [{ id: 'blaze', name: '烈火砲', desc: '範囲が広く火力も高い' }, { id: 'frost', name: '氷結砲', desc: '当てた敵を2秒間遅くする' }],
+  cannon:   [{ id: 'blaze', name: '烈火砲', desc: '範囲が広く火力も高い。Lv5で地面が燃える' }, { id: 'frost', name: '氷結砲', desc: '当てた敵を2秒間遅くする。足止め役' }],
+  barracks: [{ id: 'wall', name: '重盾隊', desc: '体力1.7倍で道をふさぐ。塔の前で敵を止める' }, { id: 'bow', name: '長弓隊', desc: '柵の内側から空も射る。当てると足が鈍る' }],
 };
 export const HEROES3 = {
   gail:  { name: '弓将ガイル', desc: '空も地上も射抜く攻撃役' },
@@ -57,8 +58,34 @@ export const FOES = {
   ram:    { hp: 14,  v: .95,  g: 6, w: 8,  r: .7 },       // 味方では止められない
   bat:    { hp: 1.2, v: 2.3,  g: 1, w: 1,  r: .3, fly: 1 },
   eagle:  { hp: 7,   v: 1.9,  g: 6, w: 4,  r: .5, fly: 1 },
+  shield: { hp: 9,   v: 1.25, g: 10, w: 3, r: .45 },      // 最初の一撃から5秒間、ダメージ80%減
+  priest: { hp: 6,   v: 1.3,  g: 10, w: 2, r: .38 },      // 周りの敵を回復
+  hexer:  { hp: 7,   v: 1.3,  g: 10, w: 2, r: .38 },      // 近くの塔を8秒止める
   boss:   { hp: 110, v: .85,  g: 0, w: 14, r: 1.3 },
 };
+/** 敵の名前と弱点。準備画面と攻略メモに出す */
+export const KEY = {
+  foot:   ['雑兵', '密集して来る。大砲と隕石でまとめて倒す'],
+  wolf:   ['狼', '足が速い。兵舎の兵で止める'],
+  bat:    ['こうもり', '飛行。大砲と歩兵は届かない。矢の塔・長弓隊・王の弓で落とす'],
+  heavy:  ['重装兵', '硬い。狙撃塔か烈火砲で削る'],
+  ram:    ['破城槌', '兵では止まらない。氷結砲で遅くして塔で壊す'],
+  shield: ['大盾兵', '最初の5秒は盾で80%防ぐ。盾が消えるまで足止めする'],
+  priest: ['呪医', '周りの敵を回復する。狙撃塔が優先して狙う。王の弓でも先に倒す'],
+  hexer:  ['封印師', '近くの塔を8秒止める。塔だけに頼らず兵舎も育てる'],
+  eagle:  ['大鷲', '硬い飛行敵。連弩塔と長弓隊を用意する'],
+};
+export const BOSS_SKILL = {
+  ogre:   { name: '進軍の号令', tip: '敵全員が5秒間速くなる。氷の祭壇を残しておいて止める' },
+  golem:  { name: '大岩投げ',   tip: '赤い円から出る。当たると王も兵も気絶する' },
+  crab:   { name: '錆びの泡',   tip: '近い塔3基が6秒間ほぼ止まる。兵と近衛兵で削る' },
+  mech:   { name: 'ロケット斉射', tip: '赤い円が続けて3つ落ちる。止まらずに走り抜ける' },
+  dragon: { name: '怒りの炎',   tip: '時間がたつほど速く強くなる。隕石と狙撃塔で早めに倒す' },
+};
+/** このステージで気をつける敵(新しく手ごわい順) */
+export const threats = (s) => { const k = new Set(waves(s).flat().map((w) => w.k)); return ['hexer', 'priest', 'shield', 'eagle', 'ram', 'heavy', 'bat', 'wolf', 'foot'].filter((q) => k.has(q)); };
+/** 難易度: hp=敵の体力 pw=敵の攻撃 pay=報酬 */
+export const DIFF = [{ name: 'ノーマル', hp: 1, pw: 1, pay: 1 }, { name: 'ハード', hp: 1.45, pw: 1.15, pay: 1.6 }, { name: 'ナイトメア', hp: 2, pw: 1.35, pay: 2.4 }];
 export const STAGES = 80;
 export const gearBonus = (lv) => 1 + (lv ? .2 + lv * .2 : 0);
 /** 装備を lv から次へ上げるハンマー */
@@ -92,6 +119,7 @@ export function waves(stage, seed = stage * 977) {
       for (let q = k === 'foot' ? 3 : 1; q--;) list.push({ t: t + q * .25, lane, k });       // 雑兵は3人ひと組
     }
     if (stage >= 6 && w === last) for (let i = 0; i < Math.min(5, stage / 6); i++) list.push({ t: 5 + i * 4, lane: Math.floor(r() * L), k: 'ram' });
+    if (w >= last - 1) for (const [k, from] of [['shield', 7], ['priest', 8], ['hexer', 9]]) if (stage >= from) for (let i = 0; i < Math.min(5, 1 + (stage - from) / 9) + (w === last ? 1 : 0) - .5; i++) list.push({ t: 3 + r() * dur * .8, lane: Math.floor(r() * Math.min(L, w + 1)), k });
     if (stage >= 5 && w === last) list.push({ t: dur * .62, lane: Math.floor(r() * L), k: 'boss' });
     out.push(list.sort((a, b) => a.t - b.t));
   }
@@ -103,7 +131,7 @@ export const wavePow = (w, W) => .6 * Math.pow(W === 3 ? 1.8 : W === 4 ? 1.95 : 
 export class Defense {
   /** gear: {weapon,glove,coat,boots} のLv、boost: クレジットの差し入れ(1=なし) */
   constructor(stage, gear = {}, seed = (Math.random() * 1e9) | 0, boost = {}) {
-    this.stage = stage; this.map = mapOf(stage); this.lanes = this.map.lanes; this.ring = 0; this.rand = rng(seed); this.events = [];
+    this.stage = stage; this.diff = DIFF[boost.diff || 0]; this.map = mapOf(stage); this.lanes = this.map.lanes; this.ring = 0; this.rand = rng(seed); this.events = [];
     const g = (k) => gearBonus(gear[k] || 0);
     this.mul = { king: g('weapon'), tower: g('glove'), troop: g('coat'), hero: g('boots') };
     this.L = lanesOf(stage); this.waves = waves(stage); this.wave = -1; this.wt = 0; this.wi = 0; this.rest = 7;
@@ -111,7 +139,7 @@ export class Defense {
     this.time = 0; this.hp = this.max = 60; this.gold = boost.gold || 0; this.goldT = 0; this.kills = 0;
     this.king = { x: 0, z: 3.4, vx: 0, vz: 0, yaw: Math.PI, cd: 0, hp: 40 * this.mul.king, max: 40 * this.mul.king, down: 0, hit: 0, burst: 0, slash: 4 };
     this.ix = 0; this.iz = 0;
-    this.foes = []; this.coins = []; this.shots = []; this.troops = []; this.zones = []; this.heroes = [];
+    this.foes = []; this.coins = []; this.shots = []; this.troops = []; this.zones = []; this.warns = []; this.heroes = [];
     this.baseLv = 0; this.pick = null; this.revived = false; this.fireCd = 0; this.iceCd = 0; this.baseCd = 0;
     this.total = this.waves.reduce((s, w) => s + w.length, 0); this.spawned = 0;
     this.plots = this.layout();
@@ -174,7 +202,7 @@ export class Defense {
     const k = this.pick; if (!k) return false;
     const id = k.options[i];
     if (k.kind === 'hero') { this.heroes.push({ id, x: this.heroes.length ? -2.4 : 2.4, z: 3, cd: 0, hp: 60 * this.mul.hero * (k.lv || 1), max: 60 * this.mul.hero * (k.lv || 1), lv: k.lv || 1, down: 0, yaw: Math.PI, hit: 0 }); }
-    else k.plot.branch = id;
+    else { k.plot.branch = id; if (k.plot.k === 'barracks') for (const t of this.troops) if (t.home === k.plot) { const m = this.troopHp(k.plot); t.hp *= m / t.max; t.max = m; } }
     this.pick = null; this.state = 'run'; this.emit('chosen', { id });
     return true;
   }
@@ -197,6 +225,7 @@ export class Defense {
 
   hurt(f, dmg) {
     if (f.hp <= 0) return;
+    if (f.k === 'shield') { if (f.sh === undefined) { f.sh = 5; this.emit('guard', { x: f.x, z: f.z }); } if (f.sh > 0) dmg *= .2; }
     f.hp -= dmg; f.hit = 1;
     if (f.hp > 0) return;
     this.kills++;
@@ -221,13 +250,41 @@ export class Defense {
     for (const z of this.zones) {
       z.t -= dt; z.tick -= dt;
       if (z.k === 'ice') { for (const f of this.foes) if ((f.x - z.x) ** 2 + (f.z - z.z) ** 2 < z.r ** 2) { f.slow = Math.max(f.slow, f.k === 'boss' ? .55 : .9); f.slowT = .3; } }
+      else if (z.k === 'burn') { if (z.tick <= 0) { z.tick = .5; for (const f of this.foes) if (!FOES[f.k].fly && (f.x - z.x) ** 2 + (f.z - z.z) ** 2 < z.r ** 2) this.hurt(f, z.dmg); } }
       else if (z.tick <= 0) { z.tick = .5; const d = 26 * this.mul.king; for (const f of this.foes) if ((f.x - z.x) ** 2 + (f.z - z.z) ** 2 < z.r ** 2) this.hurt(f, d); this.emit('meteor', { x: z.x + (this.rand() - .5) * 5, z: z.z + (this.rand() - .5) * 5 }); }
     }
     this.zones = this.zones.filter((z) => z.t > 0);
+    this.stepWarns(dt);
     this.fireCd = Math.max(0, this.fireCd - dt); this.iceCd = Math.max(0, this.iceCd - dt);
     this.foes = this.foes.filter((f) => f.hp > 0);
     if (this.hp <= 0) { this.hp = 0; this.state = 'lost'; this.emit('lost'); }
     else if (this.wave === this.waves.length - 1 && this.wi >= this.waves[this.wave].length && !this.foes.length) { this.state = 'won'; this.emit('won'); }
+  }
+  /** ボスの予告攻撃。円の中にいる王・英雄・兵が気絶する */
+  stepWarns(dt) {
+    for (const w of this.warns) {
+      w.t -= dt; if (w.t > 0) continue;
+      const hit = (o, s) => { if (Math.hypot(o.x - w.x, o.z - w.z) < w.r) { o.stun = s; o.hit = 1; return true; } };
+      if (!this.king.down && hit(this.king, 3)) this.emit('stun', { x: this.king.x, z: this.king.z });
+      for (const h of this.heroes) if (!h.down) hit(h, 4);
+      for (const t of this.troops) if (hit(t, 4)) t.hp -= t.max * .3;
+      this.emit('slam', { x: w.x, z: w.z, r: w.r });
+    }
+    this.warns = this.warns.filter((w) => w.t > 0);
+  }
+  bossSkill(f, dt) {
+    if (f.boss === 'dragon') { f.rage = f.rage || 0; if ((f.sk -= dt) <= 0 && f.rage < 10) { f.sk = 4.5; f.rage++; this.emit('rage', { x: f.x, z: f.z, n: f.rage }); } return; }
+    if ((f.sk -= dt) > 0 || f.d > this.gate(f.lane) + 5) return;
+    f.sk = 10; f.atk = 1; const k = this.king;
+    if (f.boss === 'ogre') { this.rally = 5; this.emit('bossSkill', { k: 'ogre', x: f.x, z: f.z }); }
+    else if (f.boss === 'crab') {
+      const near = this.plots.filter((p) => p.lv && this.open(p) && BRANCH[p.k] && p.k !== 'barracks').sort((a, b) => Math.hypot(a.x - f.x, a.z - f.z) - Math.hypot(b.x - f.x, b.z - f.z)).slice(0, 3);
+      for (const p of near) p.rust = 6; this.emit('bossSkill', { k: 'crab', x: f.x, z: f.z });
+    } else {
+      const n = f.boss === 'mech' ? 3 : 1;
+      for (let i = 0; i < n; i++) { const t = 1.5 + i * .55; this.warns.push({ x: k.x + (i ? k.vx * .5 * i : 0), z: k.z + (i ? k.vz * .5 * i : 0), r: n > 1 ? 1.7 : 2.5, t, dur: t, sx: f.x, sz: f.z }); }
+      this.emit('bossSkill', { k: f.boss, x: f.x, z: f.z });
+    }
   }
   get rate() { return this.hp / this.max; }
   get stars() { return this.state !== 'won' ? 0 : this.rate >= .8 ? 3 : this.rate >= .4 ? 2 : 1; }
@@ -242,8 +299,8 @@ export class Defense {
     if (!w) return;
     this.wt += dt;
     while (this.wi < w.length && w[this.wi].t <= this.wt) {
-      const s = w[this.wi++], F = FOES[s.k], hp = foeHp(this.stage) * { mix: 1, troop: 1.2, tower: .85 }[this.map.mix] * F.hp * wavePow(this.wave, this.waves.length);
-      const f = { k: s.k, lane: s.lane, d: this.gate(s.lane) + 10 + this.rand() * 2, pw: Math.pow(wavePow(this.wave, this.waves.length) / .9, .55), u: (this.rand() - .5) * (s.k === 'boss' ? 2 : 14), hp, max: hp, slow: 0, slowT: 0, hit: 0, cd: .5, ph: this.rand() * 6, x: 0, z: 0, atk: 0, boss: s.k === 'boss' ? bossOf(this.stage) : null };
+      const s = w[this.wi++], F = FOES[s.k], hp = foeHp(this.stage) * { mix: 1, troop: 1.2, tower: .85 }[this.map.mix] * F.hp * wavePow(this.wave, this.waves.length) * this.diff.hp;
+      const f = { k: s.k, lane: s.lane, d: this.gate(s.lane) + 10 + this.rand() * 2, pw: Math.pow(wavePow(this.wave, this.waves.length) / .9, .55) * this.diff.pw, u: (this.rand() - .5) * (s.k === 'boss' ? 2 : 14), hp, max: hp, slow: 0, slowT: 0, hit: 0, cd: .5, sk: 5, ph: this.rand() * 6, x: 0, z: 0, atk: 0, boss: s.k === 'boss' ? bossOf(this.stage) : null };
       Object.assign(f, this.world(f.lane, f.d, f.u));
       this.foes.push(f); this.spawned++;
       if (s.k === 'boss') this.emit('boss', { kind: f.boss });
@@ -254,7 +311,8 @@ export class Defense {
     const k = this.king;
     if (k.hit > 0) k.hit -= dt * 6;
     if (k.down > 0) { k.down -= dt; if (k.down <= 0) { k.hp = k.max; k.x = 0; k.z = 3.2; this.emit('up'); } return; }
-    const v = 5.8 + this.ring * .45;
+    if (k.stun > 0) { k.stun -= dt; k.vx = k.vz = 0; }
+    const v = k.stun > 0 ? 0 : 5.8 + this.ring * .45;
     k.vx += (this.ix * v - k.vx) * Math.min(1, dt * 14); k.vz += (this.iz * v - k.vz) * Math.min(1, dt * 14);
     let x = k.x + k.vx * dt, z = k.z + k.vz * dt;
     // 敵の群れは押しのけられない(道をふさぐと受け止める)
@@ -285,7 +343,7 @@ export class Defense {
     k.cd -= dt;
     const f = this.near(k.x, k.z, 7.5);
     if (f) k.yaw = Math.atan2(-(f.x - k.x), -(f.z - k.z)); else if (Math.hypot(k.vx, k.vz) > .4) k.yaw = Math.atan2(-k.vx, -k.vz);
-    if (f && k.cd <= 0) {
+    if (f && k.cd <= 0 && !(k.stun > 0)) {
       const rapid = this.baseLv >= 2;
       k.burst = (k.burst + 1) % (rapid ? 5 : 1);
       k.cd = rapid ? (k.burst ? .1 : .5) : .42;
@@ -361,10 +419,14 @@ export class Defense {
   }
   fireTower(p, dt) {
     if (p.hit > 0) p.hit -= dt * 5;
+    if (p.hex > 0) { p.hex -= dt; return; }                // 封印師に止められている
+    if (p.rust > 0) { p.rust -= dt; dt *= .2; }
     p.cd -= dt;
     const L = p.lv, m = this.mul.tower * [1, 1.55, 2.3, 3.2, 4.2][L - 1];
     const range = p.k === 'arrow' ? (p.branch === 'sniper' ? 11.5 : 8.8) + this.ring * 1.8 : 8 + this.ring * 1.8;      // 領地と一緒に射程も伸びる
-    const f = this.near(p.x, p.z, range, p.k === 'arrow');
+    let f = null;
+    if (p.branch === 'sniper') { let bs = 0; for (const o of this.foes) { const v = { priest: 5, hexer: 5, boss: 4, ram: 3, shield: o.sh > 0 ? .5 : 3, eagle: 3, heavy: 2 }[o.k] || 1, q = Math.hypot(o.x - p.x, o.z - p.z); if (o.hp > 0 && q < range && v - q * .05 > bs) { bs = v - q * .05; f = o; } } }      // 狙撃塔は厄介な敵から
+    else f = this.near(p.x, p.z, range, p.k === 'arrow');
     if (!f) return;
     p.yaw = Math.atan2(-(f.x - p.x), -(f.z - p.z));
     if (p.cd > 0) return;
@@ -375,22 +437,25 @@ export class Defense {
       else { p.cd = .5; this.shoot(p.x, 3, p.z, f, 13 * m, { kind: 'arrow' }); }
     } else {
       p.cd = 1.45;
-      this.shoot(p.x, 2, p.z, f, (p.branch === 'blaze' ? 36 : 26) * m, { kind: p.branch === 'frost' ? 'iceball' : p.branch === 'blaze' ? 'fireball' : 'ball', v: 13, r: p.branch === 'blaze' ? 2.4 : 1.7, slow: p.branch === 'frost' ? (L > 4 ? .8 : .3) : 0 });
+      this.shoot(p.x, 2, p.z, f, (p.branch === 'blaze' ? 36 : 26) * m, { kind: p.branch === 'frost' ? 'iceball' : p.branch === 'blaze' ? 'fireball' : 'ball', v: 13, r: p.branch === 'blaze' ? 2.4 : 1.7, slow: p.branch === 'frost' ? (L > 4 ? .8 : .3) : 0, burn: p.branch === 'blaze' && L > 4 ? 5 * m : 0 });
     }
     this.emit('tower', { k: p.k });
   }
-  troopHp(p) { return 34 * this.mul.troop * [1, 1.5, 2.2, 3.1, 4.2][p.lv - 1]; }
+  troopHp(p) { return 34 * this.mul.troop * (p.branch === 'wall' ? 1.7 : p.branch === 'bow' ? .8 : 1) * [1, 1.5, 2.2, 3.1, 4.2][p.lv - 1]; }
   train(p) { const hp = this.troopHp(p); this.troops.push({ home: p, guard: p.k === 'guard', lane: p.lane, tx: p.x, tz: p.z, x: p.x, z: p.z, hp, max: hp, cd: 0, yaw: 0, hit: 0, ph: this.rand() * 6 }); this.emit('train', { x: p.x, z: p.z }); }
 
   stepAllies(dt) {
-    const line = [0, 0, 0, 0]; let gi = 0; const K = this.king;
+    const line = [0, 0, 0, 0], back = [0, 0, 0, 0]; let gi = 0; const K = this.king;
     for (const t of this.troops) {
       if (t.guard) { const i = gi++, row = Math.floor(i / 5), a = K.yaw + PI + ((i % 5) - 2) * .42 / (1 + row * .3), r = 1.5 + row * .8; t.tx = K.x - Math.sin(a) * r; t.tz = K.z - Math.cos(a) * r; }    // 近衛兵は王の後ろを固める
+      else if (t.home.branch === 'bow') { const i = back[t.lane]++, w = this.world(t.lane, this.gate(t.lane) - 2.4 - Math.floor(i / 6) * .8, (i % 6 - 2.5) * .7); t.tx = w.x; t.tz = w.z; }
       else { const i = line[t.lane]++, w = this.world(t.lane, this.gate(t.lane) + 1 - Math.floor(i / 5) * .8, (i % 5 - 2) * .66); t.tx = w.x; t.tz = w.z; }
     }
     for (const t of this.troops) {
       if (t.hit > 0) t.hit -= dt * 6;
-      if ((t.look = (t.look || 0) - dt) <= 0) { t.look = .12 + this.rand() * .08; t.aim = this.near(t.x, t.z, t.guard ? 6.5 : 2.4, t.guard); }
+      const bow = t.home.branch === 'bow';
+      if (t.stun > 0) { t.stun -= dt; t.moving = false; if (t.hp <= 0) this.emit('fall', { x: t.x, z: t.z }); continue; }
+      if ((t.look = (t.look || 0) - dt) <= 0) { t.look = .12 + this.rand() * .08; t.aim = this.near(t.x, t.z, t.guard ? 6.5 : bow ? 7.5 : 2.4, t.guard || bow); }
       if (t.aim && t.aim.hp <= 0) t.aim = null;
       const f = t.aim;
       if (t.guard) {
@@ -398,6 +463,14 @@ export class Defense {
         if (t.moving) { const s = Math.min(d, (7.5 + d * 1.2) * dt); t.x += dx / d * s; t.z += dz / d * s; }
         if (f) t.yaw = Math.atan2(-(f.x - t.x), -(f.z - t.z)); else if (t.moving) t.yaw = Math.atan2(-dx, -dz);
         t.cd -= dt; if (f && t.cd <= 0) { t.cd = .75 + this.rand() * .15; this.shoot(t.x, .8, t.z, f, 6.5 * this.mul.troop * [1, 1.4, 2, 2.8, 3.8][t.home.lv - 1], { kind: 'arrow' }); }
+        if (t.hp <= 0) this.emit('fall', { x: t.x, z: t.z });
+        continue;
+      }
+      if (bow) {
+        const dx = t.tx - t.x, dz = t.tz - t.z, d = Math.hypot(dx, dz); t.moving = d > .15;
+        if (t.moving) { const s = Math.min(d, 4.5 * dt); t.x += dx / d * s; t.z += dz / d * s; t.yaw = Math.atan2(-dx, -dz); }
+        if (f) t.yaw = Math.atan2(-(f.x - t.x), -(f.z - t.z)); else t.hp = Math.min(t.max, t.hp + t.max * .04 * dt);
+        t.cd -= dt; if (f && t.cd <= 0) { t.cd = .95 + this.rand() * .2; this.shoot(t.x, .8, t.z, f, 12 * this.mul.troop * [1, 1.5, 2.2, 3.1, 4.2][t.home.lv - 1], { kind: 'arrow', slow: .3 }); }
         if (t.hp <= 0) this.emit('fall', { x: t.x, z: t.z });
         continue;
       }
@@ -416,6 +489,7 @@ export class Defense {
     for (const h of this.heroes) {
       if (h.hit > 0) h.hit -= dt * 6;
       if (h.down > 0) { h.down -= dt; if (h.down <= 0) { h.hp = h.max; h.x = 0; h.z = 3; } continue; }
+      if (h.stun > 0) { h.stun -= dt; h.moving = false; continue; }
       // 一番押されている道の手前に立つ
       let l = 0, md = 99; for (const f of this.foes) if (!FOES[f.k].fly && f.d < md) { md = f.d; l = f.lane; }
       const w = this.world(l, h.id === 'bram' ? clamp(md + .2, 4, this.gate(l) - 1) : clamp(md - 4, 3.6, this.gate(l) - 3.5), h.id === 'gail' ? 1.6 : h.id === 'sera' ? -1.6 : 0);
@@ -446,13 +520,18 @@ export class Defense {
     for (const t of this.troops) if (!t.guard) block.push(t);
     for (const h of this.heroes) if (!h.down) block.push(h);
     for (const b of block) b.n = 0;
+    this.rally = Math.max(0, (this.rally || 0) - dt);
     F.sort((a, b) => a.d - b.d);
     for (const f of F) {
       const T = FOES[f.k];
       if (f.hit > 0) f.hit -= dt * 6;
       if (f.slowT > 0) { f.slowT -= dt; if (f.slowT <= 0) f.slow = 0; }
       if (f.atk > 0) f.atk -= dt * 3;
-      let v = T.v * (1 - f.slow);
+      let v = T.v * (1 - f.slow) * (this.rally > 0 ? 1.45 : 1) * (1 + (f.rage || 0) * .07);
+      if (f.k === 'boss') this.bossSkill(f, dt);
+      else if (f.sh > 0) { f.sh -= dt; v *= .5; }
+      else if (f.k === 'priest') { if ((f.sk -= dt) <= 0) { f.sk = 2.5; let n = 0; for (const o of F) if (o !== f && o.k !== 'boss' && o.hp < o.max && (o.x - f.x) ** 2 + (o.z - f.z) ** 2 < 20) { o.hp = Math.min(o.max, o.hp + o.max * .22); n++; } if (n) this.emit('cure', { x: f.x, z: f.z }); } }
+      else if (f.k === 'hexer') { if ((f.sk -= dt) <= 0) { let b = null, bd = 9; for (const p of this.plots) if (p.lv && this.open(p) && (p.k === 'arrow' || p.k === 'cannon') && !(p.hex > 0)) { const q = Math.hypot(p.x - f.x, p.z - f.z); if (q < bd) { bd = q; b = p; } } if (b) { b.hex = 8; f.sk = 12; this.emit('hex', { x: b.x, z: b.z }); } else f.sk = .5; } }
       let foe = null;
       const stop = BASE_R + T.r * .8;
       if (!T.fly && f.k !== 'ram') { let bd = 1.15 + T.r; for (const b of block) { if (b.n >= (b === this.king ? 9 : b.id === 'bram' ? 14 : 7) && f.k !== 'boss') continue; const q = Math.hypot(b.x - f.x, b.z - f.z); if (q < bd) { bd = q; foe = b; } } }
@@ -460,7 +539,7 @@ export class Defense {
       if (f.d <= stop) { v = 0; f.d = stop; }
       f.cd -= dt;
       if (v === 0 && f.slow < .85 && f.cd <= 0) {
-        if (foe) { f.cd = 1; f.atk = 1; foe.hp -= (f.k === 'boss' ? 13 : 2.1 * T.w) * dmgK ** .85 * f.pw; foe.hit = 1; if (foe === this.king && foe.hp <= 0) { foe.down = 7; this.emit('kingdown', { x: foe.x, z: foe.z }); } }
+        if (foe) { f.cd = 1; f.atk = 1; foe.hp -= (f.k === 'boss' ? 13 * (1 + (f.rage || 0) * .12) : 2.1 * T.w) * dmgK ** .85 * f.pw; foe.hit = 1; if (foe === this.king && foe.hp <= 0) { foe.down = 7; this.emit('kingdown', { x: foe.x, z: foe.z }); } }
         else if (f.d <= stop) { f.cd = 1.1; f.atk = 1; this.hp -= T.w * .42; this.emit('basehit', { x: f.x, z: f.z }); }
       }
       f.d -= v * dt;
@@ -489,7 +568,7 @@ export class Defense {
       if (s.f.hp > 0) { s.tx = s.f.x; s.tz = s.f.z; }
       if (s.t < s.dur) continue;
       s.dead = 1;
-      if (s.r) { this.splash(s.tx, s.tz, s.r, s.dmg, s.slow); this.emit('boom', { x: s.tx, z: s.tz, r: s.r, kind: s.kind }); }
+      if (s.r) { this.splash(s.tx, s.tz, s.r, s.dmg, s.slow); this.emit('boom', { x: s.tx, z: s.tz, r: s.r, kind: s.kind }); if (s.burn && this.zones.length < 14) this.zones.push({ k: 'burn', x: s.tx, z: s.tz, r: 1.8, t: 5, tick: .5, dmg: s.burn }); }
       else if (s.f.hp > 0) { this.hurt(s.f, s.dmg); if (s.slow) { s.f.slow = Math.max(s.f.slow, s.slow); s.f.slowT = 2; } }
     }
     this.shots = this.shots.filter((s) => !s.dead);
@@ -509,6 +588,8 @@ export function decideDef(run) {
       const o = r < BASE_R + .8 ? .5 : 0; vx = -k.z / r * k.side + k.x / r * o; vz = k.x / r * k.side + k.z / r * o;
     } else k.side = 0;
     const q = Math.min(1, d / Math.max(1.2, (run.lag || 0) * 6)); run.move(vx * q, vz * q); };
+  const w = run.warns.find((q) => Math.hypot(q.x - k.x, q.z - k.z) < q.r + .5);
+  if (w) { const dx = k.x - w.x || .1, dz = k.z - w.z, d = Math.hypot(dx, dz); return run.move(dx / d, dz / d); }        // 予告の円から逃げる
   let threat = null; for (const f of run.foes) if (f.d < run.gate(f.lane) - 2 && (!threat || f.d < threat.d)) threat = f;
   const hot = [0, 0, 0, 0]; for (const f of run.foes) hot[f.lane] += FOES[f.k].hp; const next = run.waves[Math.max(0, run.wave)]; if (!run.foes.length) for (const w of next.slice(0, 60)) hot[w.lane] += 1;
   const rich = run.gold > 250; let best = null, bs = 1e9;

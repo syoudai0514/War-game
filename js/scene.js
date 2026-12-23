@@ -33,7 +33,7 @@ export class Scene {
     this.sets = SETS.of(meshes);
     this.parts = []; this.labels = []; this.rings = []; this.decals = []; this.bolts = []; this.beams = []; this.act = null; this.skin = null; this.scroll = 0;
     this.t = 0; this.shake = 0; this.camX = 0; this.dist = 0;
-    this.quality = 1;
+    this.quality = 1; this.res = 1;
     this.pos = [];
   }
   reset() { this.parts.length = 0; this.labels.length = 0; this.rings.length = 0; this.decals.length = 0; this.bolts.length = 0; this.shake = 0; this.pos.length = 0; this.camX = 0; this.jet = 0; this.bossDead = null; this.beams = []; this.act = null; this.landed = false; }
@@ -41,9 +41,10 @@ export class Scene {
   resize(w, h, dpr) {
     this.w = w; this.h = h;
     this.r.high = this.quality > .72;       // 重い端末では発光と丸めを切る
-    const gl = Math.min(dpr, 2) * this.quality;
+    // 画面本来の細かさ(最大3倍)で描く。重ければまず解像度だけを下げ、それでも重い時に発光を切る
+    const gl = Math.min(dpr, 3, Math.sqrt(5.2e6 / (w * h))) * this.res * this.quality; this.fine = gl;
     this.r.canvas.width = Math.round(w * gl); this.r.canvas.height = Math.round(h * gl);
-    this.dpr = Math.min(dpr, 2.5);
+    this.dpr = Math.min(dpr, 3);
     this.o.width = Math.round(w * this.dpr); this.o.height = Math.round(h * this.dpr);
   }
   setCam(eye, target, halfW, lift = 0, dist = 0) {
@@ -87,6 +88,7 @@ export class Scene {
         case 'block': this.label(e.x, 1.6, e.z, 'ガード', '#8fe4ff', .7, .6); this.rings.push({ x: this.camAt || 0, z: 0, r: 2.6, l: .3, m: .3, c: [.4, .85, 1] }); break;
         case 'gate': if (e.op !== 'add' && e.op !== 'mul') { this.label(e.x, 2.2, 0, (e.op === 'rate' ? '連射' : '火力') + ' +' + e.v + '%', '#ffe34d', 1, 1.2); this.burst(e.x, .5, 0, 16, [1, .85, .3], 5, .13, true); } break;
         case 'crate': this.burst(e.x, .7, e.z, 16, e.kind === 'tnt' ? [.9, .25, .15] : [.75, .5, .25], 7, .24); if (e.kind === 'tnt') { this.scorch(e.x, e.z, 2.2); this.smoke(e.x, .6, e.z, 7, 2.6); this.burst(e.x, .5, e.z, 16, [1, .62, .18], 11, .13, true); this.flash(e.x, .5, e.z, 3.4, [1, .55, .15], .36); this.rings.push({ x: e.x, z: e.z, r: 4, l: .4, m: .4, c: [1, .8, .4] }); this.shake = Math.max(this.shake, .3); } break;
+        case 'pierce': this.label(0, 3.4, 0, '貫通弾!', '#ff9a4d', 1.15, 1.5); this.burst(e.x, .8, e.z, 26, [1, .5, .15], 8, .16, true); break;
         case 'weapon': this.label(0, 3.4, 0, B.WEAPONS[e.w].name + ' 入手!', '#ffe34d', 1.05, 1.5); this.burst(0, .8, 0, 24, [1, .85, .3], 7, .15, true); break;
         case 'smash': this.burst(e.x, .7, e.z, 14, [.75, .5, .25], 6, .22); this.shake = .4; break;
         case 'crash': this.burst(e.x, .5, e.z, 3, [1, .6, .5], 4, .13); break;
@@ -282,7 +284,13 @@ export class Scene {
     for (const c of run.crates) {
       const f = Math.max(0, c.hit), k = c.reward.kind;
       const sq = 1 + f * .05;
-      if (k === 'tnt') R.add('tnt', c.x, 0, c.z, 0, c.w * sq, 1.25, 1.2, 1, 1, 1, 1, f);
+      if (c.reward.cage) { R.add('cage', c.x, 0, c.z, 0, c.w * sq, 1.15, 1.5, 1, 1, 1, 1, f); for (let i = 0; i < 4; i++) R.add('s_rifle', c.x + (i % 2 - .5) * .95, .2 + Math.abs(Math.sin(this.t * 6 + i)) * .1, c.z + (i >> 1) * .6 - .3, Math.PI + Math.sin(this.t * 3 + i) * .4, .82, .82, .82, ...levelColor(look.trooper)); }
+      else if (c.reward.barrel || k === 'pierce') {
+        const s = c.w * .92 * sq, q = k === 'pierce' ? [1, .35, .1] : k === 'weapon' ? [1, .8, .15] : [.2, .6, 1]; R.add('barrel', c.x, 0, c.z, 0, s, 1.15, s, ...q, 1, f); const y = 1.95 + Math.sin(this.t * 3 + c.z) * .08;
+        if (k === 'pierce') { R.add('r_pierce', c.x, y - .3, c.z, this.t * 2, 1.1, 1.1, 1.1, 1, 1, 1, 1, .2); R.add('glow', c.x, y, c.z, 0, .8, .9, .8, 1, .5, .15, .35); }
+        else if (k === 'weapon') R.add('g_' + B.WEAPONS[Math.min(run.weapon + 1, B.WEAPONS.length - 1)].id, c.x, y + .2, c.z, this.t * 1.8, 1.05, 1.05, 1.05, 1, 1, 1);
+      }
+      else if (k === 'tnt') R.add('tnt', c.x, 0, c.z, 0, c.w * sq, 1.25, 1.2, 1, 1, 1, 1, f);
       else {
         R.add(k === 'weapon' ? 'crate' : 'crateBlue', c.x, 0, c.z, 0, c.w * sq, 1.3, 1.2, 1, 1, 1, 1, f);
         const y = 2.35 + Math.sin(this.t * 3) * .12;
@@ -290,6 +298,8 @@ export class Scene {
         else for (let i = -1; i < 2; i++) R.add('s_rifle', c.x + i * .5, 1.35, c.z, Math.PI, .8, .8, .8, ...levelColor(look.trooper));
       }
     }
+
+    for (const w of run.walls) for (let z = 0; z < w.len; z++) { const q = w.z - z - .5; if (q < 7 && q > -66) R.add('divider', 0, 0, q, 0, 1, 1, 1.01, 1, 1, 1); }
 
     for (const g of run.gates) {
       if (g.done && g.z > 3) continue;
@@ -317,8 +327,10 @@ export class Scene {
     this.ground();
     const w = B.WEAPONS[run.weapon];
     const bc = { laser: [.3, .95, 1], rocket: [1, .5, .2], shotgun: [1, .7, .25] }[w.id] || [1, .8, .12];
+    const thru = run.pierce > 0;
     for (const b of run.bullets) {
-      if (w.id === 'rocket') { R.add('missile', b.x, .55, b.z, 0, 1, 1, 1, 1, 1, 1); R.add('glow', b.x, .55, b.z + .5, 0, .12, .12, .3, 1, .6, .2, .9); }
+      if (thru && w.id !== 'rocket') { R.add('bolt', b.x, .55, b.z, 0, .17, .17, 2.2, 1, .35, .08, .7); R.add('bolt', b.x, .57, b.z - .3, 0, .08, .08, 1.3, 1, .95, .7, 1); }
+      else if (w.id === 'rocket') { R.add('missile', b.x, .55, b.z, 0, 1, 1, 1, 1, 1, 1); R.add('glow', b.x, .55, b.z + .5, 0, .12, .12, .3, 1, .6, .2, .9); }
       else if (w.id === 'laser') { R.add('bolt', b.x, .55, b.z, 0, .16, .16, 2.6, ...bc, .55); R.add('bolt', b.x, .56, b.z, 0, .06, .06, 2.6, 1, 1, 1, 1); }
       else { R.add('bolt', b.x, .55, b.z, 0, .13, .13, 1.0, ...bc, .8); R.add('bolt', b.x, .57, b.z - .2, 0, .06, .06, .55, 1, 1, .85, 1); }
     }
@@ -366,7 +378,7 @@ export class Scene {
       const p = this.project(q.x, .65, q.z + .62);
       if (!p || p.s < 7) continue;
       this.text(B.fmt(Math.ceil(q.hp / run.load.dmg)), p.x, p.y, p.s * .72, '#fff');
-      if (q.reward.kind === 'troops') { const t = this.project(q.x, 2.6, q.z); this.text('+' + q.reward.n, t.x, t.y, t.s * .75, '#7dffb0'); }
+      if (q.reward.kind === 'troops') { const t = this.project(q.x, 2.6, q.z); this.text((q.reward.cage ? '救出 +' : '+') + q.reward.n, t.x, t.y, t.s * .75, '#7dffb0'); }
     }
     for (const e of run.enemies) if (e.type === 'brute' && e.z > -44) {
       const p = this.project(e.x, 2.35, e.z);
