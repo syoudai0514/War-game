@@ -4,15 +4,16 @@
 import * as B from './balance.js';
 import { mat } from './gl.js';
 import { SETS } from './models.js';
+import { HEROES, SKINS } from './premium.js';
 
 const hex = (h) => [(h >> 16 & 255) / 255, (h >> 8 & 255) / 255, (h & 255) / 255];
 const THEMES = [
-  { g1: 0xe9c07a, g2: 0xd9a45c, road: 0x7d7468, curb: 0xe8653a, fog: 0xfbe3b8, sun: [.78, .72, .58], amb: [.5, .5, .56], kind: 0, props: ['cactus', 'rock', 'rock'], tint: 0xc98f55 },
-  { g1: 0x1f9fc4, g2: 0x4cc4d8, road: 0x8b98a6, curb: 0xf0b429, fog: 0xc9ecf7, sun: [.78, .76, .68], amb: [.5, .55, .62], kind: 1, props: ['buoy', 'tower'], tint: 0xe04a35 },
-  { g1: 0x6fae4a, g2: 0x558f3a, road: 0x8d7b62, curb: 0x4f8a3c, fog: 0xd3efc4, sun: [.76, .74, .56], amb: [.48, .54, .5], kind: 0, props: ['tree', 'tree', 'rock'], tint: 0x4c9a3f },
-  { g1: 0xf1f7fc, g2: 0xd4e4f0, road: 0x8696a8, curb: 0x3f8fd0, fog: 0xe4f1fa, sun: [.68, .68, .68], amb: [.52, .57, .66], kind: 0, props: ['pine', 'pine', 'rock'], tint: 0x4f8f7a },
-  { g1: 0x3b2c35, g2: 0xf2602a, road: 0x5d5058, curb: 0xd9362b, fog: 0xd97a4e, sun: [.85, .62, .46], amb: [.5, .44, .48], kind: 2, props: ['spire', 'rock', 'spire'], tint: 0x3d2f38 },
-].map((t) => { for (const k of ['g1', 'g2', 'road', 'curb', 'fog', 'tint']) t[k] = hex(t[k]); return t; });
+  { g1: 0xe9c07a, g2: 0xd9a45c, road: 0x7d7468, curb: 0xe8653a, fog: 0xfbe3b8, sun: [.78, .72, .58], amb: [.5, .5, .56], kind: 0, props: ['cactus', 'rock', 'rock'], tint: 0xc98f55, sky: 0x4f9fe0, hill: 0xb9703f },
+  { g1: 0x1f9fc4, g2: 0x4cc4d8, road: 0x8b98a6, curb: 0xf0b429, fog: 0xc9ecf7, sun: [.78, .76, .68], amb: [.5, .55, .62], kind: 1, props: ['buoy', 'tower'], tint: 0xe04a35, sky: 0x2f86dd, hill: 0x3d7f9c },
+  { g1: 0x6fae4a, g2: 0x558f3a, road: 0x8d7b62, curb: 0x4f8a3c, fog: 0xd3efc4, sun: [.76, .74, .56], amb: [.48, .54, .5], kind: 0, props: ['tree', 'tree', 'rock'], tint: 0x4c9a3f, sky: 0x3f9be8, hill: 0x3f7a4a },
+  { g1: 0xf1f7fc, g2: 0xd4e4f0, road: 0x8696a8, curb: 0x3f8fd0, fog: 0xe4f1fa, sun: [.68, .68, .68], amb: [.52, .57, .66], kind: 0, props: ['pine', 'pine', 'rock'], tint: 0x4f8f7a, sky: 0x5f9fe0, hill: 0x7f9fc4 },
+  { g1: 0x3b2c35, g2: 0xf2602a, road: 0x5d5058, curb: 0xd9362b, fog: 0xd97a4e, sun: [.85, .62, .46], amb: [.5, .44, .48], kind: 2, props: ['spire', 'rock', 'spire'], tint: 0x3d2f38, sky: 0x4a1f38, hill: 0x3a1a28 },
+].map((t) => { for (const k of ['g1', 'g2', 'road', 'curb', 'fog', 'tint', 'sky', 'hill']) t[k] = hex(t[k]); return t; });
 
 export const LEVEL_COLORS = [0x3d8bff, 0x12bccb, 0xffa51f, 0xa259f0, 0xe8eef6, 0xffd23d, 0xff6fae, 0x4457c9, 0x8fe0ff, 0x3a4252].map(hex);
 export const levelColor = (lv) => LEVEL_COLORS[(Math.max(1, lv) - 1) % LEVEL_COLORS.length];
@@ -29,15 +30,16 @@ export class Scene {
   constructor(renderer, meshes, overlay) {
     this.r = renderer; this.o = overlay; this.ctx = overlay.getContext('2d');
     this.sets = SETS.of(meshes);
-    this.parts = []; this.labels = []; this.rings = [];
+    this.parts = []; this.labels = []; this.rings = []; this.decals = []; this.bolts = []; this.skin = null; this.scroll = 0;
     this.t = 0; this.shake = 0; this.camX = 0; this.dist = 0;
     this.quality = 1;
     this.pos = [];
   }
-  reset() { this.parts.length = 0; this.labels.length = 0; this.rings.length = 0; this.shake = 0; this.pos.length = 0; this.camX = 0; this.jet = 0; this.bossDead = null; }
+  reset() { this.parts.length = 0; this.labels.length = 0; this.rings.length = 0; this.decals.length = 0; this.bolts.length = 0; this.shake = 0; this.pos.length = 0; this.camX = 0; this.jet = 0; this.bossDead = null; }
 
   resize(w, h, dpr) {
     this.w = w; this.h = h;
+    this.r.high = this.quality > .72;       // 重い端末では発光と丸めを切る
     const gl = Math.min(dpr, 2) * this.quality;
     this.r.canvas.width = Math.round(w * gl); this.r.canvas.height = Math.round(h * gl);
     this.dpr = Math.min(dpr, 2.5);
@@ -66,6 +68,8 @@ export class Scene {
       this.parts.push({ x, y, z, vx: Math.cos(a) * Math.cos(e) * v, vy: Math.sin(e) * v + 1.5, vz: Math.sin(a) * Math.cos(e) * v, l, m: l, s: size * (.6 + Math.random() * .8), c: col, glow });
     }
   }
+  smoke(x, y, z, n, s, col = [.32, .3, .3]) { if (this.parts.length < 380) for (let i = 0; i < n; i++) { const l = .5 + Math.random() * .6; this.parts.push({ x: x + (Math.random() - .5) * s, y, z: z + (Math.random() - .5) * s, vx: (Math.random() - .5) * 1.4, vy: 1.2 + Math.random() * 1.8, vz: (Math.random() - .5) * 1.4, l, m: l, s: s * (.35 + Math.random() * .3), c: col, smoke: true }); } }
+  scorch(x, z, r) { if (this.decals.length > 7) this.decals.shift(); this.decals.push({ x, z, r, l: 5 }); }
   flash(x, y, z, r, col, l = .28) { if (this.parts.length < 500) this.parts.push({ x, y, z, vx: 0, vy: 0, vz: 0, l, m: l, s: r, c: col, ball: true }); }
   label(x, y, z, text, color, size = .8, l = .9) { if (this.labels.length > 26) this.labels.shift(); this.labels.push({ x, y, z, text, color, size, l, m: l }); }
 
@@ -73,19 +77,20 @@ export class Scene {
     let kills = 0;
     for (const e of events) {
       switch (e.t) {
-        case 'kill': if (kills++ < 10 || e.type === 'brute') this.burst(e.x, .5, e.z, e.type === 'brute' ? 22 : 4, e.type === 'runner' ? [.92, .55, .3] : e.type === 'brute' ? [.6, .45, .85] : [.55, .8, .4], e.type === 'brute' ? 7 : 4, e.type === 'brute' ? .26 : .15); break;
+        case 'kill': if (kills++ < 10 || e.type === 'brute') if (kills < 7 || e.type === 'brute') this.parts.push({ x: e.x, y: .8, z: e.z, vx: (Math.random() - .5) * 3, vy: 6, vz: 0, l: .75, m: .75, s: e.type === 'brute' ? 1.3 : .75, coin: true }); if (kills < 5) this.smoke(e.x, .3, e.z, 1, .6, [.62, .8, .5]); this.burst(e.x, .5, e.z, e.type === 'brute' ? 22 : 4, e.type === 'runner' ? [.92, .55, .3] : e.type === 'brute' ? [.6, .45, .85] : [.55, .8, .4], e.type === 'brute' ? 7 : 4, e.type === 'brute' ? .26 : .15); break;
         case 'spark': this.burst(e.x, .7, e.z, 1, [1, .8, .3], 3, .07, true); break;
         case 'pop': this.flash(e.x, .4, e.z, .8, [1, .55, .15], .16); break;
-        case 'boom': this.flash(e.x, .4, e.z, e.r * .95, [1, .6, .2]); this.rings.push({ x: e.x, z: e.z, r: e.r * 1.15, l: .35, m: .35, c: [1, .85, .5] }); this.burst(e.x, .3, e.z, e.big ? 12 : 5, [.35, .3, .3], e.big ? 9 : 5, .2); this.shake = Math.max(this.shake, e.big ? .38 : .06); break;
-        case 'gain': this.label(e.x, 3.1, 0, '+' + e.n, '#3dff8b', 1.15, 1.1); this.burst(e.x, .3, 0, 14, [.3, 1, .55], 5, .13, true); break;
+        case 'boom': if (e.orb) { this.flash(e.x, .6, e.z, 1, this.heroCol || [1, .8, .3], .22); this.burst(e.x, .6, e.z, 4, this.heroCol || [1, .8, .3], 5, .1, true); break; } if (e.big) this.scorch(e.x, e.z, e.r * .6); this.smoke(e.x, .5, e.z, e.big ? 5 : 2, e.r * .9); this.burst(e.x, .4, e.z, e.big ? 12 : 4, [1, .62, .18], e.big ? 10 : 6, .1, true); this.flash(e.x, .4, e.z, e.r * .95, [1, .6, .2]); this.rings.push({ x: e.x, z: e.z, r: e.r * 1.15, l: .35, m: .35, c: [1, .85, .5] }); this.burst(e.x, .3, e.z, e.big ? 12 : 5, [.35, .3, .3], e.big ? 9 : 5, .2); this.shake = Math.max(this.shake, e.big ? .38 : .06); break;
+        case 'gain': this.label(e.x, 3.1, 0, '+' + e.n, '#3dff8b', 1.15, 1.1); this.burst(e.x, .3, 0, 14, [.3, 1, .55], 5, .08, true); break;
         case 'loss': this.label(e.x, 1.5, e.z, '-' + e.n, '#ff4b4b', e.n > 9 ? 1.2 : .75, .8); if (e.n > 4) this.shake = Math.max(this.shake, .3); this.burst(e.x, .5, e.z, Math.min(10, 2 + e.n), [.25, .5, 1], 4, .13); break;
         case 'block': this.label(e.x, 1.6, e.z, 'ガード', '#8fe4ff', .7, .6); this.rings.push({ x: this.camAt || 0, z: 0, r: 2.6, l: .3, m: .3, c: [.4, .85, 1] }); break;
         case 'gate': if (e.op !== 'add' && e.op !== 'mul') { this.label(e.x, 2.2, 0, (e.op === 'rate' ? '連射' : '火力') + ' +' + e.v + '%', '#ffe34d', 1, 1.2); this.burst(e.x, .5, 0, 16, [1, .85, .3], 5, .13, true); } break;
-        case 'crate': this.burst(e.x, .7, e.z, 16, e.kind === 'tnt' ? [.9, .25, .15] : [.75, .5, .25], 7, .24); if (e.kind === 'tnt') { this.flash(e.x, .5, e.z, 3.4, [1, .55, .15], .36); this.rings.push({ x: e.x, z: e.z, r: 4, l: .4, m: .4, c: [1, .8, .4] }); this.shake = Math.max(this.shake, .3); } break;
+        case 'crate': this.burst(e.x, .7, e.z, 16, e.kind === 'tnt' ? [.9, .25, .15] : [.75, .5, .25], 7, .24); if (e.kind === 'tnt') { this.scorch(e.x, e.z, 2.2); this.smoke(e.x, .6, e.z, 7, 2.6); this.burst(e.x, .5, e.z, 16, [1, .62, .18], 11, .13, true); this.flash(e.x, .5, e.z, 3.4, [1, .55, .15], .36); this.rings.push({ x: e.x, z: e.z, r: 4, l: .4, m: .4, c: [1, .8, .4] }); this.shake = Math.max(this.shake, .3); } break;
         case 'weapon': this.label(0, 3.4, 0, B.WEAPONS[e.w].name + ' 入手!', '#ffe34d', 1.05, 1.5); this.burst(0, .8, 0, 24, [1, .85, .3], 7, .15, true); break;
         case 'smash': this.burst(e.x, .7, e.z, 14, [.75, .5, .25], 6, .22); this.shake = .4; break;
         case 'crash': this.burst(e.x, .5, e.z, 3, [1, .6, .5], 4, .13); break;
         case 'slam': this.rings.push({ x: e.x, z: e.z, r: 2.6, l: .4, m: .4, c: [1, .35, .2] }); this.flash(e.x, .2, e.z, 1.9, [1, .35, .15], .25); this.burst(e.x, .2, e.z, 14, [.45, .4, .4], 7, .24); this.shake = .42; break;
+        case 'bolt': this.bolts.push({ x: e.x, z: e.z, l: .24, k: Math.random() * 9 }); this.flash(e.x, .4, e.z, 1.4, [.7, .5, 1], .2); this.burst(e.x, .4, e.z, 8, [.8, .7, 1], 7, .1, true); this.scorch(e.x, e.z, .9); break;
         case 'strike': this.jet = 1.5; break;
         case 'won': this.bossDead = { x: e.x, z: e.z, t: 0 }; this.shake = .8; break;
       }
@@ -94,8 +99,14 @@ export class Scene {
 
   tick(dt) {
     this.t += dt;
+    const sc = this.scroll * dt;
+    for (const d of this.decals) { d.z += sc; d.l -= dt; }
+    this.decals = this.decals.filter((d) => d.l > 0 && d.z < 9);
+    for (const b of this.bolts) b.l -= dt;
+    this.bolts = this.bolts.filter((b) => b.l > 0);
+    for (const p of this.parts) p.z += sc;
     this.shake = Math.max(0, this.shake - dt * 1.4);
-    for (const p of this.parts) { p.l -= dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; if (!p.ball) { p.vy -= 14 * dt; if (p.y < .05) { p.y = .05; p.vy *= -.35; p.vx *= .6; p.vz *= .6; } } }
+    for (const p of this.parts) { p.l -= dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; if (p.smoke) { p.vx *= .97; p.vz *= .97; } else if (!p.ball) { p.vy -= 14 * dt; if (p.y < .05) { p.y = .05; p.vy *= -.35; p.vx *= .6; p.vz *= .6; } } }
     this.parts = this.parts.filter((p) => p.l > 0);
     for (const l of this.labels) { l.l -= dt; l.y += dt * 1.6; }
     this.labels = this.labels.filter((l) => l.l > 0);
@@ -107,6 +118,13 @@ export class Scene {
   }
 
   props(th, dist) {
+    const road = th.kind === 1 ? ['barrier'] : ['barrier', 'lamp', 'crates', 'wreck'];      // 道ばたの人工物
+    for (let i = Math.floor((dist - 9) / 9.2); i <= (dist + 72) / 9.2; i++) for (const s of [-1, 1]) {
+      const h = Math.abs(Math.sin(i * 71.7 + s * 19.3) * 9371.3) % 1, k = i % 2 ? 'lamp' : road[Math.floor(h * road.length)];
+      if (th.kind === 1 && k === 'lamp' && i % 4 !== 1) continue;
+      const far = k === 'wreck' ? 1.9 : k === 'crates' ? 1.7 : k === 'barrier' ? .95 : 1.0, c = th.curb;
+      this.r.add(k, s * (B.ROAD + far), 0, dist - i * 9.2, k === 'lamp' ? (s > 0 ? Math.PI : 0) : k === 'barrier' ? 0 : h * 6, 1, 1, 1, c[0], c[1], c[2]);
+    }
     const gap = 4.6, i0 = Math.floor((dist - 9) / gap), i1 = Math.floor((dist + 76) / gap);
     for (let i = i0; i <= i1; i++) for (const s of [-1, 1]) {
       const h = Math.abs(Math.sin(i * 127.1 + s * 311.7) * 43758.5) % 1, h2 = (h * 97.3) % 1;
@@ -122,24 +140,33 @@ export class Scene {
 
   squad(n, cx, cz, weaponId, lv, moving, fire) {
     n = Math.min(n, 150);
-    const c = levelColor(lv), R = this.r, need = n / 150;
+    const sk = this.skin, c = sk ? hex(sk.col) : levelColor(lv), met = sk?.metal ? 2 : 1, R = this.r, need = n / 150;
     const lim = 0.25 * Math.sqrt(n - 1) + 0.001;
     let i = 0;
     for (const o of ORDER) {
       if (o.r > lim) continue;
       const p = moving ? this.t * 13 + i * 1.7 : 0;
       const bob = moving ? Math.abs(Math.cos(p)) * .06 : Math.sin(this.t * 3 + i) * .008;
-      R.add('s_' + weaponId, cx + o.x, bob, cz + o.z, 0, .86, .86, .86, c[0], c[1], c[2], 1, 0, p);
-      if (fire && (i * 7 + Math.floor(this.t * 24)) % 11 === 0) R.add('glow', cx + o.x + .07, .52 + bob, cz + o.z - .72, 0, .13, .13, .2, 1, .8, .35, .9);
+      R.add('s_' + weaponId, cx + o.x, bob, cz + o.z, 0, .86, .86, .86, c[0], c[1], c[2], met, 0, p);
+      if (fire && (i * 7 + Math.floor(this.t * 24)) % 11 === 0) R.add('glow', cx + o.x + .07, .52 + bob, cz + o.z - .72, 0, .2, .2, .34, 1, .75, .3, 1);
       i++;
     }
     return need;
   }
   vehicle(kind, lv, x, z, t, alt = 2.1) {
     if (!lv) return;
-    const c = levelColor(lv), T = tier(lv), R = this.r;
-    if (kind === 'tank') R.add('tank' + T, x, Math.abs(Math.sin(t * 9)) * .015, z, 0, 1.05, 1.05, 1.05, c[0], c[1], c[2]);
-    else { const y = alt + Math.sin(t * 2.2) * .12; R.add('heli' + T, x, y, z, Math.sin(t * 1.3) * .08, 1, 1, 1, c[0], c[1], c[2]); R.add('rotor', x, y + .82, z - .1, t * 27, 1, 1, 1, 1, 1, 1); }
+    const sk = this.skin, c = sk ? hex(sk.col) : levelColor(lv), met = sk?.metal ? 2 : 1, T = tier(lv), R = this.r;
+    if (kind === 'tank') R.add('tank' + T, x, Math.abs(Math.sin(t * 9)) * .015, z, 0, 1.05, 1.05, 1.05, c[0], c[1], c[2], met);
+    else { const y = alt + Math.sin(t * 2.2) * .12; R.add('heli' + T, x, y, z, Math.sin(t * 1.3) * .08, 1, 1, 1, c[0], c[1], c[2], met); R.add('rotor', x, y + .82, z - .1, t * 27, 1, 1, 1, 1, 1, 1); }
+  }
+
+  hero(id, x, z, s, moving) {
+    if (!id) return;
+    const c = hex(HEROES[id].col), rank = HEROES[id].rank, R = this.r, p = moving ? this.t * 12 : 0;
+    this.heroCol = c;
+    R.add('h_' + id, x, moving ? Math.abs(Math.cos(p)) * .06 : 0, z, 0, s, s, s, c[0], c[1], c[2], rank === 'SSR' ? 1.6 : 1.2, 0, p);
+    R.add('disc', x, .03, z, 0, s * .62, 1, s * .62, c[0], c[1], c[2], .3 + .12 * Math.sin(this.t * 4));
+    if (rank === 'SSR') for (let i = 0; i < 5; i++) { const a = this.t * 2 + i * 1.257, y = (this.t * .7 + i * .37) % 1.6; R.add('glow', x + Math.cos(a) * s * .6, y, z + Math.sin(a) * s * .6, 0, .07, .07, .07, c[0], c[1], c[2], 1 - y / 1.7); }
   }
 
   // ── 基地画面 ──
@@ -148,10 +175,12 @@ export class Scene {
     const th = THEMES[B.worldOf(meta.d.stage)], R = this.r;
     const lift = 1 - 2 * (top / this.h) * .56;      // 部隊が画面上部の空きに収まるように
     this.setCam([Math.sin(this.t * .22) * 1.4, 3.7, 7.4], [0, .7, 0], 3.7, -lift);
-    this.dist += dt * 3;
+    this.dist += dt * 3; this.scroll = 3;
+    this.skin = meta.d.skin === 'normal' ? null : SKINS[meta.d.skin];
     R.begin();
     this.props(th, this.dist);
     this.squad(12, 0, .2, 'rifle', meta.best('trooper'), true, false);
+    this.hero(meta.d.hero, 0, 1.75, 1.25, true);
     this.vehicle('tank', meta.best('tank'), 1.95, .2, this.t);
     this.vehicle('heli', meta.best('heli'), -2, .3, this.t, .75);
     this.fx();
@@ -163,11 +192,24 @@ export class Scene {
     const R = this.r;
     for (const p of this.parts) {
       const k = p.l / p.m;
-      if (p.ball) { const s = p.s * (1.15 - k * .55); R.add('glow', p.x, p.y, p.z, 0, s, s * .8, s, ...p.c, k * .75); }
+      if (p.casing) { R.add('casing', p.x, p.y, p.z, p.l * 20, 1, 1, 1, 1, 1, 1); continue; }
+      if (p.coin) { R.add('coin', p.x, p.y, p.z, this.t * 11 + p.x, p.s, p.s, p.s, 1, 1, 1, 1, .2); continue; }
+      if (p.smoke) { const s = p.s * (1.5 - k * .8); R.add('puff', p.x, p.y, p.z, 0, s, s, s, ...p.c, k * .34); continue; }
+      if (p.ball) { const s = p.s * (1.15 - k * .55); R.add('glow', p.x, p.y, p.z, 0, s, s * .8, s, ...p.c, k * .8); R.add('glow', p.x, p.y, p.z, 0, s * .5, s * .45, s * .5, 1, .95, .8, k * .8); }
       else if (p.glow) R.add('bolt', p.x, p.y, p.z, p.l * 9, p.s, p.s, p.s, ...p.c, k);
       else { const s = p.s * Math.min(1, k * 1.6); R.add('cube', p.x, p.y, p.z, p.l * 9, s, s, s, ...p.c); }
     }
     for (const r of this.rings) { const k = 1 - r.l / r.m, s = r.r * (.3 + .7 * k); R.add('disc', r.x, .06, r.z, 0, s, 1, s, ...r.c, .5 * (1 - k)); }
+  }
+
+  // 稲妻と焦げ跡
+  ground() {
+    const R = this.r;
+    for (const d of this.decals) for (const q of [1, .8, .58, .34]) R.add('disc', d.x, .02 + q * .01, d.z, 0, d.r * q, 1, d.r * q, .07, .05, .05, Math.min(.13, d.l * .06));
+    for (const b of this.bolts) {
+      let x = b.x + Math.sin(b.k) * 1.2;
+      for (let i = 7; i >= 0; i--) { const nx = i ? b.x + Math.sin(b.k * (i + 3) * 7) * .55 : b.x; R.add('bolt', (x + nx) / 2, i * 1.1 + .55, b.z, 0, Math.abs(x - nx) + .12, .14, .12, .9, .85, 1, 1); R.add('bolt', nx, i * 1.1 + .55, b.z, 0, .13, 1.15, .13, .85, .75, 1, b.l * 4); x = nx; }
+    }
   }
 
   // ── 出撃中 ──
@@ -175,6 +217,7 @@ export class Scene {
     this.tick(dt);
     const th = THEMES[B.worldOf(run.stage)], R = this.r;
     this.camAt = run.x;
+    this.scroll = run.state === 'run' ? run.scroll || 0 : 0;
     this.camX += (run.x * .3 - this.camX) * Math.min(1, dt * 6);
     const sh = this.shake * .5, jx = (Math.random() - .5) * sh, jy = (Math.random() - .5) * sh;
     this.setCam([this.camX + jx, 10.4 + jy, 9.4], [this.camX * .75 + jx, 0, -6.6], 5.15);
@@ -184,6 +227,8 @@ export class Scene {
     const live = run.state !== 'lost', moving = run.state === 'run' || run.state === 'perk';
     if (live) {
       this.squad(run.troops, run.x, 0, B.WEAPONS[run.weapon].id, look.trooper, moving, run.state !== 'won' && run.state !== 'perk');
+      if (moving && run.state === 'run' && Math.random() < .6 && this.parts.length < 300) { const a = Math.random() * 6.28, q = Math.random() * run.radius; this.parts.push({ x: run.x + Math.cos(a) * q, y: .6, z: Math.sin(a) * q, vx: 2 + Math.random(), vy: 3, vz: .5, l: .5, m: .5, casing: true }); }
+      this.hero(look.hero, run.x, -run.radius - .75, 1.35, moving);
       const side = run.tankSide; this.vx ??= side; this.vx += (side - this.vx) * Math.min(1, dt * 4);
       const lim = (v) => Math.max(-4.3, Math.min(4.3, v));
       this.vehicle('tank', look.tank, lim(run.x + this.vx), .9, this.t);
@@ -239,16 +284,23 @@ export class Scene {
       if (z.t < .45) R.add('bomb', z.x, z.t * 26, z.z, 0, 1.6, 1.6, 1.6, 1, 1, 1);
     }
 
+    this.ground();
     const w = B.WEAPONS[run.weapon];
     const bc = { laser: [.3, .95, 1], rocket: [1, .5, .2], shotgun: [1, .7, .25] }[w.id] || [1, .8, .12];
     for (const b of run.bullets) {
       if (w.id === 'rocket') { R.add('missile', b.x, .55, b.z, 0, 1, 1, 1, 1, 1, 1); R.add('glow', b.x, .55, b.z + .5, 0, .12, .12, .3, 1, .6, .2, .9); }
-      else if (w.id === 'laser') R.add('bolt', b.x, .55, b.z, 0, .09, .09, 2.6, ...bc, .95);
-      else R.add('bolt', b.x, .55, b.z, 0, .1, .1, 1.0, ...bc, 1);
+      else if (w.id === 'laser') { R.add('bolt', b.x, .55, b.z, 0, .16, .16, 2.6, ...bc, .55); R.add('bolt', b.x, .56, b.z, 0, .06, .06, 2.6, 1, 1, 1, 1); }
+      else { R.add('bolt', b.x, .55, b.z, 0, .13, .13, 1.0, ...bc, .8); R.add('bolt', b.x, .57, b.z - .2, 0, .06, .06, .55, 1, 1, .85, 1); }
     }
     for (const s of run.shells) {
       const k = Math.min(1, s.t / s.dur), x = s.x + (s.tx - s.x) * k, z = s.z + (s.tz - s.z) * k, y0 = s.kind === 'shell' ? .7 : 2.2;
       const y = y0 * (1 - k) + .5 * k + Math.sin(k * Math.PI) * (s.kind === 'shell' ? 1.4 : .5);
+      if (s.kind === 'orb' || s.kind === 'meteor') {
+        const c = this.heroCol || [1, .8, .3], q = s.kind === 'orb' ? .26 : .75, y2 = s.kind === 'orb' ? 1 : .8 + Math.sin(k * Math.PI) * 4;
+        R.add('glow', x, y2, z, 0, q * 1.7, q * 1.7, q * 1.7, ...c, .7); R.add('glow', x, y2, z, 0, q, q, q, 1, 1, .9, 1);
+        if (s.kind === 'meteor') this.smoke(x, y2, z, 1, .7, [.9, .4, .15]);
+        continue;
+      }
       R.add(s.kind, x, y, z, Math.atan2(-(s.tx - s.x), -(s.tz - s.z)), 1.4, 1.4, 1.4, 1, 1, 1);
       R.add('glow', x, y, z + .35, 0, .16, .16, .4, 1, .65, .25, .8);
     }
@@ -257,7 +309,7 @@ export class Scene {
 
     this.fx();
     R.render(this.cam, th, this.sets, run.dist, this.t, B.ROAD);
-    this.overlay(run);
+    this.overlay(run, look);
   }
 
   text(s, x, y, px, fill, stroke = 'rgba(20,24,36,.85)') {
@@ -266,7 +318,7 @@ export class Scene {
     c.lineWidth = Math.max(2, px * .2); c.strokeStyle = stroke; c.strokeText(s, x, y);
     c.fillStyle = fill; c.fillText(s, x, y);
   }
-  overlay(run) {
+  overlay(run, look) {
     const c = this.ctx;
     c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     c.clearRect(0, 0, this.w, this.h);
@@ -291,7 +343,7 @@ export class Scene {
       if (p) this.bar(p.x, p.y, p.s * 1.7, Math.max(3, p.s * .2), e.hp / e.max, '#ff5252');
     }
     if (run.state !== 'lost') {
-      const p = this.project(run.x, 1.75, -run.radius);
+      const p = this.project(run.x, look.hero ? 2.3 : 1.75, -run.radius - (look.hero ? .75 : 0));
       if (p) {
         const w = 34 + String(run.troops).length * 13;
         c.fillStyle = 'rgba(18,60,140,.88)'; c.beginPath(); c.roundRect?.(p.x - w / 2, p.y - 15, w, 30, 15); c.fill();

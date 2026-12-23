@@ -19,7 +19,10 @@ export class Run {
   /** load: { dmg, tank, heli, troops, rate, strike, income, pity } */
   constructor(stage, load, seed = Date.now()) {
     this.stage = stage;
-    this.load = load;
+    // 課金体験ぶんの上乗せ(未使用なら all=1 などで無影響)
+    const up = { all: 1, hero: null, bonusTroops: 0, shield: 0, rateUp: 1, tankUp: 1, heliUp: 1, boss: 1, coinUp: 1, ...load };
+    load = this.load = { ...up, troops: up.troops + up.bonusTroops, rate: up.rate * up.rateUp, income: up.income * up.coinUp, tank: up.tank * up.tankUp, heli: up.heli * up.heliUp };
+    this.bossSecs = 0; this.heroCd = 1; this.fireSkill = 3; this.boltSkill = 1; this.revived = false;
     this.rand = rng(seed);
     const s = buildStage(stage);
     this.queue = s.events;
@@ -36,7 +39,7 @@ export class Run {
     this.peak = this.troops;
     this.weapon = B.startWeapon(stage);
     this.mod = { power: 1, rate: 1, blast: 0, frost: 0, ally: 1, gauge: 1 };
-    this.shield = 0;
+    this.shield = load.shield;
     this.perks = [];
     this.offer = null;
     this.gauge = 0;
@@ -57,7 +60,7 @@ export class Run {
 
   emit(t, o) { this.events.push({ t, ...o }); }
   get radius() { return squadRadius(this.troops); }
-  get soldierDps() { return B.SOLDIER_DPS * this.load.dmg * B.WEAPONS[this.weapon].mul * this.mod.power * this.load.rate * this.mod.rate * this.load.pity; }
+  get soldierDps() { return B.SOLDIER_DPS * this.load.dmg * this.load.all * B.WEAPONS[this.weapon].mul * this.mod.power * this.load.rate * this.mod.rate * this.load.pity; }
   get squadDps() { return this.troops * this.soldierDps; }
   get progress() { return clamp(this.dist / this.length, 0, 1); }
 
@@ -81,6 +84,7 @@ export class Run {
     if (this.boss) this.stepBoss(dt);
     this.stepZones(dt);
     this.fire(dt);
+    this.stepHero(dt);
     this.stepBullets(dt);
     this.stepShells(dt);
     this.stepStrikes(dt);
@@ -238,7 +242,7 @@ export class Run {
       }
       this.emit('shot', { w: w.id });
     }
-    const supDps = B.SOLDIER_DPS * this.mod.ally * this.load.pity * Math.sqrt(B.WEAPONS[this.weapon].mul) * this.mod.power;
+    const supDps = B.SOLDIER_DPS * this.load.all * this.mod.ally * this.load.pity * Math.sqrt(B.WEAPONS[this.weapon].mul) * this.mod.power;
     if (this.load.tank) {
       this.tankCd -= dt;
       if (this.tankCd <= 0) {
@@ -261,6 +265,40 @@ export class Run {
         }
       }
     }
+  }
+  // ── 英雄 ──
+  stepHero(dt) {
+    const h = this.load.hero;
+    if (!h || this.troops <= 0) return;
+    const dps = B.SOLDIER_DPS * this.load.dmg * this.load.all * this.load.pity * this.mod.power * B.WEAPONS[this.weapon].mul * h.eq;
+    this.heroCd -= dt;
+    if (this.heroCd <= 0) {
+      const t = this.target(30, true);
+      if (t) { this.heroCd = 0.7; this.shells.push({ kind: 'orb', x: this.x, z: -this.radius - 0.6, t: 0, dur: 0.35, to: t, tx: t.x, tz: t.z, dmg: dps * 0.7, r: 1.2 }); this.emit('orb', {}); }
+    }
+    if (h.fire && (this.fireSkill -= dt) <= 0 && this.target(26, false)) {
+      this.fireSkill = 5;
+      const t = this.target(26, false);
+      this.shells.push({ kind: 'meteor', x: this.x, z: -1, t: 0, dur: 0.7, to: null, tx: t.x, tz: t.z, dmg: Math.max(this.squadDps, dps) * 2.4 * h.fire, r: 3.6 });
+      this.emit('skill', { id: 'fire' });
+    }
+    if (h.bolt && (this.boltSkill -= dt) <= 0) {
+      const t = this.target(30, true);
+      if (t) { this.boltSkill = 1.4; const x = t.x, z = t.z; this.splash(x, z, 1.3, Math.max(this.squadDps, dps) * 1.1 * h.bolt); this.emit('bolt', { x, z }); }
+    }
+  }
+  /** 全滅からの復活(1回の出撃で1度だけ) */
+  revive() {
+    if (this.state !== 'lost' || this.revived) return false;
+    this.revived = true;
+    this.troops = Math.max(15, Math.round(this.peak * 0.7)); this.shield += 20; this.gauge = 100;
+    for (const e of this.enemies) if (e.z > -12) e.dead = true;
+    if (this.boss) this.boss.z = Math.min(this.boss.z, -15);
+    this.zones.length = 0;
+    this.sweep();
+    this.state = this.boss ? 'boss' : 'run';
+    this.emit('gain', { n: this.troops, x: this.x, z: 0 });
+    return true;
   }
   get tankSide() { return this.x > 0 ? -(this.radius + 1.1) : this.radius + 1.1; }
 
@@ -292,7 +330,7 @@ export class Run {
   hitBoss(dmg) {
     const b = this.boss;
     if (!b || b.hp <= 0) return;
-    b.hp -= dmg; b.hit = 1;
+    b.hp -= dmg * this.load.boss; b.hit = 1;
     if (b.hp <= 0) {
       b.hp = 0;
       this.coins = B.stagePool(this.stage) * this.load.income * 1.0;
@@ -387,7 +425,7 @@ export class Run {
       if (s.t >= s.dur) {
         s.dead = true;
         this.splash(s.tx, s.tz, s.r, s.dmg, s.kind === 'shell' ? 2 : 1);
-        this.emit('boom', { x: s.tx, z: s.tz, r: s.r });
+        this.emit('boom', { x: s.tx, z: s.tz, r: s.r, big: s.kind === 'meteor', orb: s.kind === 'orb' });
       }
     }
   }
@@ -405,7 +443,7 @@ export class Run {
       s.t -= dt;
       if (s.t <= 0) {
         s.dead = true;
-        const dmg = Math.max(this.squadDps, 20 * this.load.dmg) * 0.9 * this.load.strike;
+        const dmg = Math.max(this.squadDps, 20 * this.load.dmg * this.load.all) * 0.9 * this.load.strike;
         this.splash(s.x, s.z, 3.1, dmg, 0);
         if (this.boss) this.hitBoss(dmg * 0.55);
         for (const c of this.crates) if (!c.dead && Math.abs(c.z - s.z) < 2.6 && Math.abs(c.x - s.x) < 3) { c.hp -= dmg; if (c.hp <= 0) this.openCrate(c); }
@@ -425,6 +463,7 @@ export class Run {
     const b = this.boss;
     if (b.hp <= 0) return;
     b.t += dt;
+    if (b.z > -B.RANGE) this.bossSecs += dt;
     if (b.hit > 0) b.hit -= dt * 7;
     if (b.windup > 0) b.windup -= dt;
     b.z += (b.z < -15 ? 11 : 0.36) * dt;

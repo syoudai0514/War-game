@@ -55,6 +55,7 @@ export const sfx = {
   crate() { noise(.18, .14, 1500); [660, 990, 1320].forEach((f, i) => tone(f, .1, 'square', .05, 0, .05 + i * .06)); },
   boom(big) { if (every('boom', .07)) { noise(big ? .4 : .2, big ? .22 : .08, big ? 700 : 900); tone(big ? 110 : 140, big ? .35 : .16, 'sine', big ? .22 : .08, 38); } },
   hurt() { if (every('hurt', .09)) { noise(.1, .09, 800); tone(180, .1, 'square', .045, 90); } },
+  bolt() { if (every('bolt', .2)) { noise(.22, .13, 5200, 0, 'highpass'); tone(1800, .16, 'sawtooth', .035, 90); } },
   warn() { [0, .16, .32].forEach((t) => tone(760, .09, 'square', .055, 0, t)); },
   boss() { [0, .35, .7].forEach((t) => { tone(98, .3, 'sawtooth', .13, 80, t); tone(147, .3, 'sawtooth', .07, 130, t); }); },
   jet() { noise(1.3, .16, 1800); },

@@ -9,6 +9,8 @@ import { buildMeshes } from './models.js';
 import { Scene, levelColor, tier } from './scene.js';
 import * as snd from './sound.js';
 import * as pwa from './pwa.js';
+import * as P from './premium.js';
+import { decide, AUTO } from './auto.js';
 
 const $ = (id) => document.getElementById(id);
 const sfx = snd.sfx;
@@ -21,7 +23,7 @@ const meta = new Meta(store);
 let renderer, scene;
 try {
   const meshes = buildMeshes();
-  renderer = new Renderer($('view'), meshes);
+  renderer = new Renderer($('view'), meshes, buildMeshes(true));
   scene = new Scene(renderer, meshes, $('over'));
 } catch (e) {
   console.error(e);
@@ -98,7 +100,9 @@ function drawHome(pop = -1) {
     c.append(e);
   });
   $('coins').textContent = B.fmt(d.coins);
-  $('world').textContent = B.WORLDS[B.worldOf(d.stage)].name;
+  $('world').lastElementChild.textContent = B.WORLDS[B.worldOf(d.stage)].name;
+  $('credits').textContent = B.fmt(d.credits);
+  $('vip').textContent = 'VIP' + meta.vip; $('vip').hidden = !meta.vip;
   const pair = meta.findPair(), can = !meta.full && d.coins >= meta.crateCost;
   $('buy').lastElementChild.innerHTML = `<i class="c"></i>${B.fmt(meta.crateCost)}`;
   $('buy').querySelector('i').style.cssText = 'border-radius:50%;background:var(--yellow);box-shadow:inset 0 0 0 2px #e59a0c';
@@ -115,6 +119,8 @@ function drawHome(pop = -1) {
   $('go').lastElementChild.hidden = !$('go').lastElementChild.textContent;
   $('go').classList.toggle('ready', !can && !pair);
   if (tab === 'upg') drawUpg();
+  if (tab === 'hero') drawHeroes();
+  if (tab === 'shop') drawShop();
 }
 function drawUpg() {
   $('tab-upg').replaceChildren(...Object.entries(B.UPGRADES).map(([k, u]) => {
@@ -129,9 +135,84 @@ function drawUpg() {
 for (const b of document.querySelectorAll('[data-tab]')) b.onclick = () => {
   tab = b.dataset.tab; sfx.tap();
   for (const o of document.querySelectorAll('[data-tab]')) o.classList.toggle('on', o === b);
-  $('tab-merge').hidden = tab !== 'merge'; $('tab-upg').hidden = tab !== 'upg';
+  for (const k of ['merge', 'upg', 'hero', 'shop']) $('tab-' + k).hidden = tab !== k;
   drawHome();
 };
+// ════════ 英雄・ショップ(クレジットは無料で無限に足せる)════════
+const heroIcon = (id) => {
+  const k = 'hero' + id;
+  if (!icons.has(k)) icons.set(k, renderer.icon('h_' + id, [16, 8, 0].map((b) => (P.HEROES[id].col >> b & 255) / 255), 200, { dist: 4.1, cy: .6, yaw: 2.65 }));
+  return icons.get(k);
+};
+const stars = (n) => `<span class="stars">${'★'.repeat(Math.min(5, n))}${n > 5 ? `<em>+${n - 5}</em>` : ''}</span>`;
+const heroCard = (id, star, extra = '') => `<img alt="" src="${heroIcon(id)}"><span class="rk">${P.HEROES[id].rank}</span>${star ? stars(star) : ''}<b>${P.HEROES[id].name}</b>${extra}`;
+const price = (n) => `<span class="gemc"><i></i>${n.toLocaleString()}</span>`;
+const add = (n) => { meta.addCredits(n); sfx.coin(); drawHome(); };
+
+/** 足りなければ追加画面を出す */
+function need(n) { if (meta.d.credits >= n) return true; sfx.no(); topup(`あと ${(n - meta.d.credits).toLocaleString()} 足りません`); return false; }
+function topup(note = '') {
+  const draw = () => {
+    dialog('shop', `<h2>クレジット追加</h2><p>${note || '何度でも無料。実際のお金はかかりません'}</p><div class="gain"><i class="gi"></i><span id="now">${meta.d.credits.toLocaleString()}</span></div>${P.TOPUPS.map((n, i) => `<button class="cadd" data-n="${n}" style="--k:${i}"><i class="gi"></i><b>+${n.toLocaleString()}</b><span>無料</span></button>`).join('')}<button class="btn white" id="m3">とじる</button>`, { '#m3': closeMenu });
+    $('modal').querySelectorAll('.cadd').forEach((b) => { b.onclick = () => { add(+b.dataset.n); $('now').textContent = meta.d.credits.toLocaleString(); b.classList.remove('hit'); void b.offsetWidth; b.classList.add('hit'); }; });
+  };
+  draw();
+}
+$('credit').onclick = () => { sfx.tap(); topup(); };
+
+function drawHeroes() {
+  const d = meta.d;
+  $('tab-hero').innerHTML = `<div class="row"><button class="btn violet" id="g1"><span>1回召集</span>${price(P.PULL)}</button><button class="btn gold" id="g10"><span>10連召集</span>${price(P.PULL10)}</button></div>
+    <p class="note">SSR 5%・SR 25%・R 70%。10連はSR以上が1体確定、SSRはあと${P.PITY_SSR - d.pulls}回以内に確定</p>
+    <div class="heroes">${Object.keys(P.HEROES).reverse().map((id) => `<button class="hero ${P.HEROES[id].rank}${d.heroes[id] ? '' : ' lock'}${d.hero === id ? ' on' : ''}" data-id="${id}">${heroCard(id, d.heroes[id])}</button>`).join('')}</div>`;
+  $('g1').onclick = () => gacha(1); $('g10').onclick = () => gacha(10);
+  $('tab-hero').querySelectorAll('.hero').forEach((b) => { b.onclick = () => { sfx.tap(); heroInfo(b.dataset.id); }; });
+}
+function heroInfo(id) {
+  const star = meta.d.heroes[id] || 0, on = meta.d.hero === id, h = P.HEROES[id];
+  dialog('', `<div class="hero big ${h.rank}">${heroCard(id, star)}</div><p class="eff">${P.heroText(id, star || 1)}</p><p>${star ? (star < P.MAX_STAR ? `次の★で ${P.heroText(id, star + 1)}` : '★最大') : 'まだ仲間になっていません。召集で出ます'}</p>${star ? `<button class="btn ${on ? 'white' : 'red'}" id="h1">${on ? '出撃メンバーから外す' : 'この英雄で出撃する'}</button>` : ''}<button class="btn white" id="m3">とじる</button>`,
+    { '#m3': closeMenu, ...(star && { '#h1': () => { meta.d.hero = on ? null : id; meta.save(); closeMenu(); sfx.merge(6); drawHome(); } }) });
+}
+function gacha(n) {
+  const cost = n === 10 ? P.PULL10 : P.PULL;
+  if (!need(cost)) return;
+  const got = meta.pull(n), top = got.some((g) => P.HEROES[g.id].rank === 'SSR');
+  drawHome();
+  dialog('gacha' + (top ? ' ssr' : ''), `<h2>${top ? 'SSR 降臨' : '召集結果'}</h2><div class="got n${n}">${got.map((g, i) => `<div class="hero ${P.HEROES[g.id].rank}" style="--i:${i}">${heroCard(g.id, g.star, g.isNew ? '<u>NEW</u>' : '')}</div>`).join('')}</div><button class="btn gold" id="g2"><span>もう一度</span>${price(cost)}</button><button class="btn white" id="m3">とじる</button>`,
+    { '#g2': () => gacha(n), '#m3': closeMenu });
+  got.forEach((g, i) => setTimeout(() => (P.HEROES[g.id].rank === 'SSR' ? sfx.win() : sfx.merge(P.HEROES[g.id].rank === 'SR' ? 8 : 2)), i * 110));
+}
+const skinCss = (k) => { const c = P.SKINS[k].col ?? 0x3d8bff; return '#' + c.toString(16).padStart(6, '0'); };
+function skinIcon(k) {
+  const c = P.SKINS[k].col ?? 0x3d8bff, key = 'skin' + k;
+  if (!icons.has(key)) icons.set(key, renderer.icon('s_minigun', [16, 8, 0].map((b) => (c >> b & 255) / 255), 140, { dist: 3.5, cy: .47, yaw: 2.6, metal: P.SKINS[k].metal }));
+  return icons.get(key);
+}
+function drawShop() {
+  const d = meta.d, v = meta.vip, nx = P.VIP_AT[v + 1], b = P.vipBonus(v), top = $('tab-shop').scrollTop;
+  $('tab-shop').innerHTML = `<div class="vipbar"><b>VIP ${v}</b><div><u style="width:${nx ? (d.spent - P.VIP_AT[v]) / (nx - P.VIP_AT[v]) * 100 : 100}%"></u><em>${nx ? `あと ${(nx - d.spent).toLocaleString()} 使うとVIP${v + 1}` : '最高ランク'}</em></div>
+      <span>${v ? `火力+${v * 5}% コイン+${v * 10}% 兵力+${b.troops} 放置${B.IDLE_CAP_H + b.idleH}時間・オート・2倍速` : 'VIP1でオート操縦と2倍速が使えます'}</span></div>
+    <button class="cadd" id="free"><i class="gi"></i><b>クレジット追加</b><span>無料・無制限</span></button>
+    ${Object.entries(P.GOODS).map(([k, g]) => `<button class="good" data-k="${k}"><b>${g.name}</b><span>${g.desc}</span>${price(g.cost)}</button>`).join('')}
+    <h3>着せ替え<small>1つ持つごとに火力 +4%</small></h3>
+    <div class="skins">${Object.entries(P.SKINS).map(([k, s]) => `<button class="skin${d.skin === k ? ' on' : ''}" data-k="${k}" style="--c:${skinCss(k)}"><img alt="" src="${skinIcon(k)}"><b>${s.name}</b>${d.skins.includes(k) ? `<em>${d.skin === k ? '着用中' : '着る'}</em>` : price(s.cost)}</button>`).join('')}</div>`;
+  $('tab-shop').scrollTop = top;
+  $('free').onclick = () => { sfx.tap(); topup(); };
+  $('tab-shop').querySelectorAll('.good').forEach((e) => { e.onclick = () => {
+    const k = e.dataset.k;
+    if (!need(P.GOODS[k].cost)) return;
+    if (meta.buyGood(k)) { sfx.crate(); toast(P.GOODS[k].name + ' を受け取りました'); scene.burst(0, 1, .5, 40, [1, .8, .25], 7, .14, true); } else { sfx.no(); toast(k === 'unit' ? '合体盤に空きがありません' : 'すべて最大です'); }
+    drawHome();
+  }; });
+  $('tab-shop').querySelectorAll('.skin').forEach((e) => { e.onclick = () => {
+    const k = e.dataset.k;
+    if (!d.skins.includes(k) && !need(P.SKINS[k].cost)) return;
+    meta.buySkin(k); sfx.merge(7); drawHome();
+  }; });
+}
+let toastT = 0;
+function toast(t) { const e = $('toast'); e.textContent = t; e.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => e.classList.remove('on'), 1600); }
+
 $('buy').onclick = () => { const i = meta.buy(); if (i < 0) sfx.no(); else sfx.buy(); drawHome(i); };
 $('auto').onclick = async () => {
   if ($('auto').busy) return;
@@ -183,6 +264,7 @@ board.addEventListener('pointerup', endDrag);
 board.addEventListener('pointercancel', endDrag);
 
 function goHome() {
+  clearTimeout(nextT);
   screen = 'home'; app.dataset.screen = 'home'; app.classList.remove('bossing');
   run = null; closeDialog(); scene.reset(); snd.music('home');
   resize(); drawHome();
@@ -195,11 +277,13 @@ $('go').onclick = () => start();
 function start() {
   if (dragging) return;
   snd.unlock(); sfx.boss();
-  look = { trooper: meta.best('trooper'), tank: meta.best('tank'), heli: meta.best('heli') };
+  look = { trooper: meta.best('trooper'), tank: meta.best('tank'), heli: meta.best('heli'), hero: meta.d.hero };
+  scene.skin = meta.d.skin === 'normal' ? null : P.SKINS[meta.d.skin];
   run = new Run(meta.d.stage, meta.loadout());
   screen = 'run'; app.dataset.screen = 'run'; app.classList.remove('bossing');
   paused = false; ended = 0;
-  scene.reset(); closeDialog();
+  scene.reset(); closeDialog(); clearTimeout(nextT); autoT = 0; gaveUp = false;
+  $('assist').hidden = meta.vip < P.VIP_AUTO; assist();
   $('stage-no').textContent = 'ステージ ' + run.stage;
   $('bossbar').classList.remove('on'); $('perks').replaceChildren();
   $('hint').classList.toggle('on', meta.d.plays < 3);
@@ -207,6 +291,13 @@ function start() {
   banner(B.WORLDS[B.worldOf(run.stage)].name + (B.isBig(run.stage) ? '\n大ボス戦' : ''));
   snd.music('battle');
 }
+// ── オート操縦・2倍速・空爆の補充(課金ユーザーの快適機能)──
+let auto = false, fast = false, autoT = 0, nextT = 0, gaveUp = false;
+function assist() { $('autoplay').classList.toggle('on', auto); $('fast').classList.toggle('on', fast); }
+$('autoplay').onclick = () => { auto = !auto; sfx.tap(); assist(); if (auto && run?.state === 'perk') pickPerk(0); };
+$('fast').onclick = () => { fast = !fast; sfx.tap(); assist(); };
+$('refill').onclick = () => { if (run && !paused && run.gauge < 100 && meta.spend(P.REFILL)) { run.gauge = 100; sfx.gate(true); } };
+
 function banner(t) { const b = $('banner'); b.innerText = t; b.classList.remove('on'); void b.offsetWidth; b.classList.add('on'); }
 
 // 指の移動量ぶん動かす(指を置いた場所にワープしない)
@@ -254,17 +345,21 @@ const PERK_ART = {
   ally: ['#2b8a3e', 'M3 14h18l1 4-3 3H5l-3-3zM7 8h8l1 5H6zm8 1h8v2h-8z'],
   strike: ['#7048e8', 'M21 16v-2l-8-5V3.500a1.500 1.500 0 0 0-3 0V9l-8 5v2l8-2.500V19l-2 1.500V22l3.500-1 3.500 1v-1.500L13 19v-5.500z'],
 };
+function pickPerk(i) {
+  const id = run.offer[i];
+  run.choose(i); closeDialog(); sfx.gate(true);
+  const s = document.createElement('span'); s.textContent = B.PERKS[id].name; $('perks').append(s);
+  drain();
+}
 function showPerks() {
   steer = null;
+  if (auto) { queueMicrotask(() => { if (run?.state === 'perk') pickPerk(0); }); return; }
   dialog('', '<h2>能力を選べ</h2>' + run.offer.map((id) => `<button class="pick" style="--c:${PERK_ART[id][0]}"><svg viewBox="0 0 24 24"><path d="${PERK_ART[id][1]}"/></svg><b>${B.PERKS[id].name}</b><span>${B.PERKS[id].desc}</span></button>`).join(''));
   const at = performance.now();
   $('modal').querySelectorAll('.pick').forEach((b, i) => {
     b.onclick = () => {
       if (performance.now() - at < 260) return;          // 操作中の指での誤タップ防止
-      const id = run.offer[i];
-      run.choose(i); closeDialog(); sfx.gate(true);
-      const s = document.createElement('span'); s.textContent = B.PERKS[id].name; $('perks').append(s);
-      drain();
+      pickPerk(i);
     };
   });
 }
@@ -282,6 +377,8 @@ function drain() {
     else if (e.t === 'boom') sfx.boom(e.big);
     else if (e.t === 'loss' || e.t === 'smash') sfx.hurt();
     else if (e.t === 'slam') sfx.boom(true);
+    else if (e.t === 'bolt') sfx.bolt();
+    else if (e.t === 'skill') sfx.jet();
     else if (e.t === 'warn') sfx.warn();
     else if (e.t === 'perk') showPerks();
     else if (e.t === 'boss') {
@@ -296,11 +393,19 @@ function drain() {
 }
 
 function result() {
-  const r = run, { won, coins } = meta.finish(r);
+  if (run.state === 'lost' && !run.revived && !gaveUp && meta.d.credits >= P.REVIVE) {
+    dialog('', `<h2>復活する?</h2><p>兵士が戻り、空爆も満タンで続きから再開</p><button class="btn gold" id="r1"><span>復活する</span>${price(P.REVIVE)}</button><button class="btn white" id="r2">あきらめる</button>`, {
+      '#r1': () => { if (meta.spend(P.REVIVE) && run.revive()) { ended = 0; closeDialog(); snd.music(run.boss ? 'boss' : 'battle'); } },
+      '#r2': () => { gaveUp = true; result(); },
+    });
+    return;
+  }
+  const r = run, { won, coins, skip } = meta.finish(r);
   const s = `<div class="stats"><div>撃破<b>${r.kills}</b></div><div>最大兵力<b>${r.peak}</b></div><div>${won ? '時間' : '進行度'}<b>${won ? Math.round(r.time) + '秒' : Math.round(r.progress * 100) + '%'}</b></div></div>`;
   const gain = `<div class="gain"><i class="ci"></i>+${B.fmt(coins)}</div>`;
-  if (won) dialog('win', `<h2>ステージ${r.stage} クリア</h2>${gain}${s}<button class="btn red" id="r1">基地へ戻って強化</button><button class="btn white" id="r2">このまま次のステージへ</button>`, { '#r1': goHome, '#r2': start });
-  else {
+  if (won) dialog('win', `<h2>ステージ${r.stage} クリア</h2>${skip ? `<p class="skip">圧勝! ${skip}ステージ飛び級</p>` : ''}${gain}${s}<button class="btn red" id="r1">基地へ戻って強化</button><button class="btn white" id="r2">このまま次のステージへ</button>`, { '#r1': goHome, '#r2': start });
+  if (won && auto) { $('r2').textContent = 'オートで次へ進みます…'; nextT = setTimeout(() => { if (run === r && auto && !document.hidden) start(); }, 2500); }
+  if (!won) {
     const n = Math.round(Math.min(B.PITY_MAX, meta.d.fails) * B.PITY * 100);
     dialog('lose', `<h2>${r.boss ? 'あと一歩' : '部隊全滅'}</h2>${r.boss ? `<p>ボスの残り体力 ${Math.max(1, Math.ceil(r.boss.hp / r.boss.max * 100))}%</p>` : ''}${gain}${s}<p>次の挑戦は援軍で火力 +${n}%</p><button class="btn red" id="r1">基地で強化する</button><button class="btn white" id="r2">すぐ再挑戦</button>`, { '#r1': goHome, '#r2': start });
   }
@@ -315,6 +420,7 @@ function hud() {
   const g = Math.floor(run.gauge);
   if (g !== hudCache.g) { hudCache.g = g; $('strike').style.setProperty('--p', g); $('strike').classList.toggle('on', g >= 100); }
   if (run.weapon !== hudCache.w) { hudCache.w = run.weapon; $('weapon').innerHTML = `<img alt="" src="${gunIcon(run.weapon)}">${B.WEAPONS[run.weapon].name}`; }
+  $('refill').hidden = !meta.vip || run.gauge >= 100 || meta.d.credits < P.REFILL;
   if (run.boss) $('bossbar').querySelector('u').style.width = run.boss.hp / run.boss.max * 100 + '%';
 }
 
@@ -334,8 +440,13 @@ function frame(now) {
   if (!paused) {
     if (keys.ArrowLeft || keys.KeyA) run.steer(run.tx - 11 * dt);
     if (keys.ArrowRight || keys.KeyD) run.steer(run.tx + 11 * dt);
-    acc = Math.min(acc + dt, .1);
-    while (acc >= STEP) { acc -= STEP; run.step(STEP); }
+    const k = fast ? 2 : 1;
+    acc = Math.min(acc + dt * k, .1);
+    while (acc >= STEP) {
+      acc -= STEP;
+      if (auto && !steer && (autoT -= STEP) <= 0) { autoT = .16; run.steer(decide(run, AUTO, Math.random)); if (run.gauge >= 100 && (run.boss ? run.boss.z > -18 : run.enemies.filter((e) => e.z > -26).length > 22)) strike(); }
+      run.step(STEP);
+    }
     drain();
     if (run.state === 'won' || run.state === 'lost') { ended += dt; if (ended > (run.state === 'won' ? 2.2 : 1.1) && ended < 99) { ended = 99; result(); } }
   }
@@ -378,8 +489,8 @@ function howTo() {
 function idle() {
   const now = Date.now(), c = meta.idle(now);
   if (c > 0 && screen === 'home' && now - meta.d.seen > 10 * 60e3) {
-    const m = Math.round((now - meta.d.seen) / 60e3);
-    dialog('win', `<h2>おかえり</h2><p>留守のあいだ(${m >= 60 ? Math.floor(m / 60) + '時間' : m + '分'})に部隊が集めたコイン</p><div class="gain"><i class="ci"></i>+${B.fmt(c)}</div><button class="btn red" id="r1">受け取る</button><p>最大${B.IDLE_CAP_H}時間ぶんまで貯まります</p>`,
+    const m = Math.round(Math.min(meta.idleCap * 60, (now - meta.d.seen) / 60e3));
+    dialog('win', `<h2>おかえり</h2><p>留守のあいだ(${m >= 60 ? Math.floor(m / 60) + '時間' : m + '分'})に部隊が集めたコイン</p><div class="gain"><i class="ci"></i>+${B.fmt(c)}</div><button class="btn red" id="r1">受け取る</button><p>最大${meta.idleCap}時間ぶんまで貯まります</p>`,
       { '#r1': () => { meta.claimIdle(Date.now()); sfx.coin(); closeDialog(); drawHome(); } });
     $('modal').querySelector('.ci').style.cssText = 'border-radius:50%;background:var(--yellow);box-shadow:inset 0 0 0 4px #e59a0c';
   } else if (!meta.d.seen || $('modal').hidden) meta.touch(now);

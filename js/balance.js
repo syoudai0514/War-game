@@ -34,6 +34,7 @@ export const KINDS = {
 };
 export const BOARD = 16;            // 4×4
 export const CRATE_SPAN = 4;        // 召集されるLv = 最高Lv − これ(3兵種×5段=15種なので16マスは絶対に詰まない)
+export const MAX_LV = 200;
 export const levelDmg = (lv) => Math.pow(1.45, lv - 1);
 export const crateLevel = (maxLv) => Math.max(1, maxLv - CRATE_SPAN);
 export const crateCost = (crateLv) => Math.round(60 * Math.pow(1.85, crateLv - 1));
