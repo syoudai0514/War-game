@@ -35,7 +35,7 @@ export class Run {
     this.time = 0;
     this.dist = 0;
     this.x = 0; this.tx = 0;
-    this.troops = load.troops;
+    this.troops = load.troops; this.losses = {};             // 進行度10%ごとの損失 { 区間: { 原因: 人数 } }
     this.peak = this.troops;
     this.weapon = B.startWeapon(stage);
     this.mod = { power: 1, rate: 1, blast: 0, frost: 0, ally: 1, gauge: 1 };
@@ -153,9 +153,17 @@ export class Run {
     this.troops = clamp(this.troops + Math.round(n), 0, B.MAX_TROOPS);
     this.peak = Math.max(this.peak, this.troops);
     const d = this.troops - before;
+    if (d < 0) this.lost(-d, '赤いゲート');
     if (d) this.emit(d > 0 ? 'gain' : 'loss', { n: Math.abs(d), x: this.x, z: 0 });
   }
-  hurt(n, x = this.x, z = 0) {
+  lost(n, why) { const k = this.boss ? 10 : Math.min(9, Math.floor(this.progress * 10)), q = this.losses[k] ||= {}; q[why] = (q[why] || 0) + n; }
+  /** いちばん兵を失った区間と原因。次に直す1か所を示す */
+  worst() {
+    let best = null;
+    for (const k in this.losses) { const q = Object.entries(this.losses[k]), n = q.reduce((a, e) => a + e[1], 0); if (!best || n > best.n) best = { n, at: +k * 10, why: q.sort((a, b) => b[1] - a[1])[0][0] }; }
+    return best;
+  }
+  hurt(n, x = this.x, z = 0, why = 'ボスの攻撃') {
     n = Math.max(1, Math.round(n));
     if (this.shield > 0) {
       const s = Math.min(this.shield, n);
@@ -164,7 +172,7 @@ export class Run {
       if (n <= 0) return;
     }
     n = Math.min(n, this.troops);
-    this.troops -= n;
+    this.troops -= n; this.lost(n, why);
     this.emit('loss', { n, x, z });
   }
   addGauge(n) { this.gauge = Math.min(100, this.gauge + n * this.mod.gauge); }
@@ -190,7 +198,7 @@ export class Run {
       if (e.z > -R - e.r && dx * dx + e.z * e.z < (R + e.r * 0.6) ** 2) {
         // 接触: 残り体力の割合だけ兵士を道連れにする
         e.dead = true;
-        this.hurt(Math.ceil(e.bite * (e.type === 'brute' ? Math.max(0.4, e.hp / e.max) * Math.max(1, this.troops / 40) : 1)), e.x, e.z);
+        this.hurt(Math.ceil(e.bite * (e.type === 'brute' ? Math.max(0.4, e.hp / e.max) * Math.max(1, this.troops / 40) : 1)), e.x, e.z, e.type === 'brute' ? '強敵との接触' : '敵の大群');
         this.emit('crash', { x: e.x, z: e.z, type: e.type });
         if (this.troops <= 0) return;
       } else if (e.z > 7) e.dead = true;
@@ -210,7 +218,7 @@ export class Run {
       if (c.hit > 0) c.hit -= dt * 7;
       if (!c.dead && c.z > -R * 0.8 && c.z < 1 && Math.abs(c.x - this.x) < c.w / 2 + R * 0.55) {
         c.dead = true;
-        this.hurt(Math.max(2, this.troops * (c.reward.kind === 'tnt' ? 0.18 : 0.12 + 0.18 * c.hp / c.max)), c.x, c.z);
+        this.hurt(Math.max(2, this.troops * (c.reward.kind === 'tnt' ? 0.18 : 0.12 + 0.18 * c.hp / c.max)), c.x, c.z, c.reward.kind === 'tnt' ? '爆薬' : '箱への衝突');
         this.emit('smash', { x: c.x, z: c.z });
       }
       if (c.z > 7) c.dead = true;

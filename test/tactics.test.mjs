@@ -57,3 +57,7 @@ test('難易度の記録と攻略メモ', () => {
   const s = sanitizeModes({ def: { open: 5, diff: 9, hard: [{ 2: 3, 99: 1 }, 'x'], met: { bat: 1, evil: 1 } } }); assert.deepEqual([s.def.diff, s.def.hard, s.def.met], [2, [{ 2: 3 }, {}], { bat: 1 }]);
   for (let q = 1; q <= 80; q++) assert.ok(!/undefined|NaN/.test(defGuide(q, () => 'x') + roadGuide(q))); assert.ok(!/undefined/.test(rushGuide()));
 });
+test('群衆大戦: いちばん兵を失った場所と原因を記録する', () => {
+  const r = new Run(3, { dmg: 1, tank: 0, heli: 0, troops: 90, rate: 1, strike: 1, income: 1, pity: 1 }, 1); assert.equal(r.worst(), null);
+  r.hurt(3, 0, 0, '爆薬'); r.dist = r.length * .55; r.gain(-20); r.hurt(5, 0, 0, '敵の大群'); assert.deepEqual(r.worst(), { n: 25, at: 50, why: '赤いゲート' });
+});

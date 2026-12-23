@@ -315,12 +315,14 @@ function openCup() {
   $('modal').querySelectorAll('[data-i]').forEach((b) => { b.onclick = () => start(+b.dataset.i); });
 }
 $('cupb').onclick = () => { if (dragging) return; sfx.tap(); openCup(); };
+const FIX = { '赤いゲート': '反対側を通るか、撃って数字を育てる', '強敵との接触': '早めに撃ち始め、すれ違う時は横へ離れる', '敵の大群': '手前から正面で撃つ。多ければ薄い側へ', '爆薬': '遠くで撃つか、触れずに避ける', '箱への衝突': '壊しきれない箱は早めに避ける', 'ボスの攻撃': '赤い予告が満ちる前に外へ出る' };
+const review = (r) => { const w = r.worst(); return w ? `<div class="review"><b>${w.at >= 100 ? 'ボス戦' : w.at + '%地点'}で −${w.n}人(${w.why})</b><span>${FIX[w.why]}。ほかは同じ道でもう一度</span></div>` : '<div class="review"><b>損失なし</b><span>この道で兵を増やすことだけ考えよう</span></div>'; };
 function cupResult() {
   const r = run, i = cupAt, won = r.state === 'won';
-  if (!won) { dialog('lose', `<h2>${r.boss ? 'あと一歩' : '部隊全滅'}</h2><p>クリア済みのコースはそのまま残っています</p><button class="btn red" id="r1">もう一度</button><button class="btn white" id="r2">大会にもどる</button>`, { '#r1': () => start(i), '#r2': () => { goHome(); openCup(); } }); return; }
+  if (!won) { dialog('lose', `<h2>${r.boss ? 'あと一歩' : '部隊全滅'}</h2>${review(r)}<p>クリア済みのコースはそのまま残っています</p><button class="btn red" id="r1">もう一度</button><button class="btn white" id="r2">大会にもどる</button>`, { '#r1': () => start(i), '#r2': () => { goHome(); openCup(); } }); return; }
   const q = C.record(cup, i, r); keepCup();
   const got = q.first ? C.prize(i, cup.lv) : 0; if (got) meta.addCredits(got);
-  dialog('win', `<h2>第${i + 1}コース 突破</h2><div class="gain">${q.score.toLocaleString()}点</div><div class="stats"><div>生存兵<b>${r.troops}</b></div><div>時間<b>${Math.round(r.time)}秒</b></div><div>撃破<b>${r.kills}</b></div></div><p>${q.better ? (q.first ? `クレジット +${got.toLocaleString()}` : 'コース自己ベスト更新!') : `このコースの最高は ${cup.at[cup.lv][i].toLocaleString()}点`}</p><button class="btn red" id="r1">${i + 1 < C.COURSES ? '次のコースへ' : '結果を見る'}</button><button class="btn white" id="r2">もう一度 点を伸ばす</button>`,
+  dialog('win', `<h2>第${i + 1}コース 突破</h2><div class="gain">${q.score.toLocaleString()}点</div><div class="stats"><div>生存兵<b>${r.troops}</b></div><div>時間<b>${Math.round(r.time)}秒</b></div><div>撃破<b>${r.kills}</b></div></div>${review(r)}<p>${q.better ? (q.first ? `クレジット +${got.toLocaleString()}` : 'コース自己ベスト更新!') : `このコースの最高は ${cup.at[cup.lv][i].toLocaleString()}点`}</p><button class="btn red" id="r1">${i + 1 < C.COURSES ? '次のコースへ' : '結果を見る'}</button><button class="btn white" id="r2">もう一度 点を伸ばす</button>`,
     { '#r1': () => { if (i + 1 < C.COURSES) start(i + 1); else { goHome(); openCup(); } }, '#r2': () => start(i) });
   sfx.coin();
 }
@@ -471,7 +473,7 @@ function result() {
   if (won && auto) { $('r2').textContent = 'オートで次へ進みます…'; nextT = setTimeout(() => { if (run === r && auto && !document.hidden) start(); }, 2500); }
   if (!won) {
     const n = Math.round(Math.min(B.PITY_MAX, meta.d.fails) * B.PITY * 100);
-    dialog('lose', `<h2>${r.boss ? 'あと一歩' : '部隊全滅'}</h2>${r.boss ? `<p>ボスの残り体力 ${Math.max(1, Math.ceil(r.boss.hp / r.boss.max * 100))}%</p>` : ''}${gain}${s}<p>次の挑戦は援軍で火力 +${n}%</p><button class="btn red" id="r1">基地で強化する</button><button class="btn white" id="r2">すぐ再挑戦</button>`, { '#r1': goHome, '#r2': () => start() });
+    dialog('lose', `<h2>${r.boss ? 'あと一歩' : '部隊全滅'}</h2>${r.boss ? `<p>ボスの残り体力 ${Math.max(1, Math.ceil(r.boss.hp / r.boss.max * 100))}%</p>` : ''}${gain}${s}${review(r)}<p>次の挑戦は援軍で火力 +${n}%</p><button class="btn red" id="r1">基地で強化する</button><button class="btn white" id="r2">すぐ再挑戦</button>`, { '#r1': goHome, '#r2': () => start() });
   }
   $('modal').querySelector('.ci').style.cssText = 'border-radius:50%;background:var(--yellow);box-shadow:inset 0 0 0 4px #e59a0c';
   sfx.coin();
