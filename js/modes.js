@@ -27,9 +27,9 @@ const MODE = {
     title: '王国防衛戦', mat: 'ハンマー', names: D.GEAR, cost: D.gearCost, mul: D.gearBonus,
     effect: { weapon: '王の攻撃・体力', glove: '塔の攻撃', coat: '兵の攻撃・体力', boots: '英雄の攻撃・体力' },
     make: (s, up, boost) => new D.Defense(s, up, undefined, { gold: boost ? 30 : 0 }), decide: D.decideDef, draw: drawDef, fx: fxDef, boost: '軍資金 +30',
-    about: (s) => [`敵 約${D.waves(s).flat().length}体・3波`, D.lanesOf(s) + '方向から来る', s >= 3 ? '飛行する敵あり(大砲は当たらない)' : '', D.bossOf(s) ? 'ボス ' + bossName(D.bossOf(s)) : ''].filter(Boolean).join(' / '),
+    about: (s) => [`敵 約${D.waves(s).flat().length}体・${D.wavesOf(s)}波`, '【' + D.mapOf(s).name + '】', D.lanesOf(s) + '方向から来る', s >= 3 ? '飛行する敵あり(大砲は当たらない)' : '', D.bossOf(s) ? 'ボス ' + bossName(D.bossOf(s)) : ''].filter(Boolean).join(' / '),
     win: D.hammers, lose: (r) => D.consolation(r.stage, r.wave),
-    hint: '指を置いた所がスティック。コインを拾い、床のマスの上で止まると建設',
+    hint: 'コインの山に近づくと一気に回収!<br>緑のマスで領地が広がる',
   },
   road: {
     title: '王冠ロード', mat: '王冠', names: R.UP, cost: R.upCost, mul: R.upMul,
@@ -53,10 +53,14 @@ export function createModes(ctx) {
   // ── 準備画面 ──
   function open(k) {
     id = k; playing = false; run = null; boost = false; clearTimeout(nextT); closeDialog(); scene.reset(); scene.fx0 = undefined;
-    demo = M().make(Math.max(S().stage, 6), {}, 0);
-    if (k === 'def') { demo.baseLv = 2; for (const p of demo.plots) if (!p.base) p.lv = p.k === 'mine' || p.k === 'fire' || p.k === 'ice' ? 1 : 2; demo.heroes = []; }
-    else demo.blue.fill(0);
+    preview();
     ctx.setScreen('mode'); snd.music('home'); draw();
+  }
+  /** 準備画面の背景: 選んだステージのマップを見せる */
+  function preview() {
+    demo = M().make(id === 'def' ? S().stage : Math.max(S().stage, 6), {}, 0);
+    if (id === 'def') { demo.baseLv = 2; demo.ring = Math.min(1, demo.maxRing); demo.coins = []; for (const p of demo.plots) if (!p.base && p.ring < 2) { p.lv = p.k === 'fire' || p.k === 'ice' ? 1 : 2; if (p.k === 'mine' || p.k === 'vault') p.pile = 260; } }
+    else demo.blue.fill(0);
   }
   function draw() {
     if (ctx.screen() !== 'mode') return;
@@ -80,8 +84,8 @@ export function createModes(ctx) {
   }
   const packOf = () => M().win(S().open) * 5;
   $('m-back').onclick = () => { sfx.tap(); ctx.lobby(); };
-  $('m-prev').onclick = () => { S().stage = Math.max(1, S().stage - 1); keep(); sfx.tap(); draw(); };
-  $('m-next').onclick = () => { S().stage = Math.min(S().open, S().stage + 1); keep(); sfx.tap(); draw(); };
+  $('m-prev').onclick = () => { S().stage = Math.max(1, S().stage - 1); keep(); sfx.tap(); preview(); draw(); };
+  $('m-next').onclick = () => { S().stage = Math.min(S().open, S().stage + 1); keep(); sfx.tap(); preview(); draw(); };
   $('m-credit').onclick = () => { sfx.tap(); topup(); };
   $('m-buy').onclick = () => { if (!need(500)) return; meta.spend(500); S().mat += packOf(); keep(); sfx.crate(); toast(`${M().mat} +${fmt(packOf())}`); draw(); };
   $('m-boost').onclick = () => { if (!boost && !need(100)) return; boost = !boost; sfx.tap(); draw(); };
@@ -102,7 +106,7 @@ export function createModes(ctx) {
     playing = true; paused = false; ended = 0; acc = 0; stick = drag = null; gaveUp = false; skillT = 0;
     scene.reset(); scene.fx0 = undefined; scene.bossDead = null; closeDialog(); ctx.setScreen('modeRun'); $('mhud').dataset.mode = id;
     $('mh-assist').hidden = meta.vip < P.VIP_AUTO; assist(); snd.music('battle');
-    $('mh-hint').textContent = M().hint; $('mh-hint').classList.toggle('on', s.plays < 4); hintT = 9;
+    $('mh-hint').innerHTML = M().hint; $('mh-hint').classList.toggle('on', s.plays < 4); hintT = 9;
     $('mh-skills').innerHTML = id === 'road' ? '<button class="sk wing" data-k="wing"><b>グリフォン</b></button>' : '<button class="sk fire" data-k="fire" hidden><b>隕石</b></button><button class="sk ice" data-k="ice" hidden><b>凍結</b></button>';
     $('mh-skills').querySelectorAll('.sk').forEach((e) => { e.addEventListener('pointerdown', (v) => { v.preventDefault(); if (run && !paused) useSkill(e.dataset.k); }); });
     ctx.banner(`ステージ ${s.stage}`);
@@ -174,13 +178,13 @@ export function createModes(ctx) {
       else if (t === 'tower') { if (e.k === 'cannon') sfx.shot('rocket'); }
       else if (t === 'coin') sfx.pickup();
       else if (t === 'pay') sfx.tick(true);
-      else if (t === 'supply') sfx.coin();
+      else if (t === 'expand') { sfx.win(); sfx.boom(true); } else if (t === 'sweep') { if (e.n > 30) sfx.coin(); }
       else if (t === 'build' || t === 'take') sfx.crate();
       else if (t === 'boom' || t === 'hit') { if (t === 'boom') sfx.boom(false); else sfx.tick(false); }
       else if (t === 'meteor' || t === 'door' || t === 'giant') sfx.boom(true);
       else if (t === 'gate') sfx.tick(true);
       else if (t === 'basehit' || t === 'wall' || t === 'bad') sfx.hurt();
-      else if (t === 'wave') { ctx.banner(e.n === 2 ? '最後の波' : `第${e.n + 1}波`); sfx.warn(); }
+      else if (t === 'wave') { ctx.banner(e.n === run.waves.length - 1 ? '最後の波' : `第${e.n + 1}波`); sfx.warn(); }
       else if (t === 'surge') { if (e.n > 1) sfx.warn(); }
       else if (t === 'rush') { ctx.banner('総攻撃!'); sfx.win(); }
       else if (t === 'boss') { sfx.boss(); snd.music('boss'); ctx.banner(e.kind ? bossName(e.kind) : 'ボス襲来'); }
@@ -215,9 +219,9 @@ export function createModes(ctx) {
   function hud(dt) {
     if (hintT > 0 && (hintT -= dt) <= 0) $('mh-hint').classList.remove('on');
     if (id === 'def') {
-      const w = run.waves[run.wave], left = run.total - run.spawned + run.foes.length, rest = run.wave < 2 && (!w || run.wi >= w.length) && run.rest > .5 && run.state === 'run' && run.foes.length < 6;
-      txt($('mh-label'), run.wave < 0 ? `準備中 あと${Math.ceil(run.rest)}秒` : `第${run.wave + 1}波 / 3　残り ${left}`);
-      $('mh-bar').style.width = (1 - left / run.total) * 100 + '%'; txt($('mh-gold'), String(run.gold));
+      const w = run.waves[run.wave], left = run.total - run.spawned + run.foes.length, rest = run.wave < run.waves.length - 1 && (!w || run.wi >= w.length) && run.rest > .5 && run.state === 'run' && run.foes.length < 6;
+      txt($('mh-label'), run.wave < 0 ? `準備中 あと${Math.ceil(run.rest)}秒` : `第${run.wave + 1}波 / ${run.waves.length}　残り ${left}`);
+      $('mh-bar').style.width = (1 - left / run.total) * 100 + '%'; txt($('mh-gold'), fmt(run.gold));
       $('mh-next').hidden = !rest; if (rest) txt($('mh-next'), `次の波を呼ぶ(${Math.ceil(run.rest)})`);
       for (const k of ['fire', 'ice']) { const b = $('mh-skills').querySelector('.' + k), p = run.plots.find((q) => q.k === k && q.lv), cd = run[k + 'Cd']; b.hidden = !p; b.style.setProperty('--p', 100 - cd / 45 * 100); b.classList.toggle('on', !!p && !cd); }
     } else {

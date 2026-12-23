@@ -145,6 +145,8 @@ export function addCastle(o, M, lite) {
     for (let i = 0; i < 6; i++) m.ball(.4 + (i % 3) * .15, .32 + (i > 2 ? .1 : 0), -1.17 + (i > 2 ? .12 : 0), .1, .09, .1, GOLD, { n: 6, m: 4, tint: -.5 });
     m.ball(-.3, 1.15, -.15, .13, .12, .1, GOLD, { n: 5, m: 4, tint: -.5 }).ball(.35, 1.0, -.38, .12, .1, .1, GOLD, { n: 5, m: 4, tint: -.5 }); o.mine = m.done();
   }
+  o.stack = M().cyl(0, .16, 0, .2, .32, GOLD, { n: 7, tint: -.5 }).done();
+  { const m = M(); m.box(0, .1, 0, 1.5, .2, 1.1, STONE).box(0, .5, 0, 1.25, .62, .85, 0x7a4a24).cyl(0, .82, 0, .43, 1.25, 0x8a5a2e, { axis: 'x', n: 10 }); for (const x of [-.45, 0, .45]) m.box(x, .52, 0, .12, .68, .92, GOLD, { tint: -.5 }).cyl(x, .82, 0, .46, .12, GOLD, { axis: 'x', n: 10, tint: -.5 }); m.box(0, .78, -.5, .26, .3, .1, GOLD, { tint: -.5 }); o.vault = m.done(); }
   { const m = M(); m.cyl(0, .12, 0, 1.0, .24, 0x7d8696, { n: 10 }).cyl(0, .34, 0, .74, .22, STONE, { n: 10 }).cyl(0, .7, 0, .3, .6, STONE, { n: 8, r2: .42 }); for (let i = 0; i < 4; i++) { const a = i * 1.571 + .785; m.box(Math.cos(a) * .72, .6, Math.sin(a) * .72, .16, .9, .16, STONE, { top: .7 }); } m.tube([[0, 1.0, 0, .001], [0, 1.32, 0, .3], [0, 1.9, 0, .001]], 0xffffff, { hard: 1, n: 6, tint: 1 }); o.altar = m.done(); }
   { const m = M(); for (let i = 0; i < 5; i++) m.cyl((i - 2) * .3, .52 + (i % 2) * .07, (i % 2) * .05, .09, 1.05, i % 2 ? 0x6b4526 : 0x7a5130, { n: 5, r2: .07 }).cyl((i - 2) * .3, 1.12 + (i % 2) * .07, (i % 2) * .05, .075, .22, 0xc79a63, { n: 5, r2: .001 }); m.box(0, .72, .1, 1.5, .09, .07, DARK).box(0, .34, .1, 1.5, .09, .07, DARK); o.fence = m.done(); }
   o.torch = M().cyl(0, .7, 0, .06, 1.4, DARK, { n: 5 }).cyl(0, 1.45, 0, .1, .22, IRON, { n: 7, r2: .16 }).ball(0, 1.64, 0, .12, .18, .12, 0xffa42a, E).done();

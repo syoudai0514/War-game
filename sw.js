@@ -1,6 +1,6 @@
 // オフライン起動用の Service Worker。VERSION と FILES は `npm run sw` が書き込む。
 // 全ファイルを1つの版としてまとめて保存するので、新旧のファイルが混ざらない。
-const VERSION = '641a4c433680';
+const VERSION = '543f0604a77f';
 const FILES = ["index.html","manifest.webmanifest","css/style.css","js/auto.js","js/balance.js","js/bosses.js","js/castle.js","js/defense.js","js/gl.js","js/main.js","js/meta.js","js/models.js","js/modes.js","js/modeview.js","js/premium.js","js/pwa.js","js/road.js","js/scene.js","js/sim.js","js/sound.js","js/stage.js","icons/g-def.jpg","icons/g-road.jpg","icons/g-rush.jpg","icons/icon-192.png","icons/icon-512.png"];
 // 同じドメイン(github.io)に別のアプリもあるため、自分のキャッシュだけを触る
 const PREFIX = 'armyrush-';

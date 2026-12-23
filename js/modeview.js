@@ -7,9 +7,16 @@ import * as R2 from './road.js';
 import { BOSSES } from './bosses.js';
 import { fmt } from './balance.js';
 
-const RED = hex(0xe23a2c), BLUE = hex(0x2f74ee), ICE = [.55, .85, 1], VIOLET = [.6, .2, 1];
+const GUARD = hex(0xf2b63a), RED = hex(0xe23a2c), BLUE = hex(0x2f74ee), ICE = [.55, .85, 1], VIOLET = [.6, .2, 1];
 const DESERT = { ...THEMES[0], g1: hex(0xe6b872), g2: hex(0xd9a55c), fog: hex(0xf0cf98), fogR: [34, 70] };
 const NIGHT = { ...THEMES[1], g1: hex(0x111a2b), g2: hex(0x1d2c44), road: hex(0xa9aebb), fog: hex(0x27324a), sky: hex(0x0d1424), hill: hex(0x1a2338), sun: [.8, .8, .82], amb: [.54, .56, .64], kind: 3, fogR: [46, 96] };
+// マップごとの地面の色と飾り
+const LOOK = {
+  0: { th: DESERT, props: ['cliff', 'dead', 'cactus'], road: hex(0xf6e0b4) },
+  2: { th: { ...THEMES[2], fogR: [38, 78], kind: 0 }, props: ['tree', 'tree', 'rock'], tint: THEMES[2].tint, road: hex(0xd9c08a) },
+  3: { th: { ...THEMES[3], fogR: [38, 78], kind: 0 }, props: ['pine', 'pine', 'rock'], tint: THEMES[3].tint, road: hex(0xb9a58c) },
+  4: { th: { ...THEMES[4], g1: hex(0x4a3a40), g2: hex(0x93381a), fogR: [38, 78] }, props: ['spire', 'rock', 'spire'], tint: THEMES[4].tint, road: hex(0xa08a80) },
+};
 const hash = (n) => { const v = Math.sin(n * 127.1 + 311.7) * 43758.5453; return v - Math.floor(v); };
 const num = (n) => (n >= 1e4 ? fmt(n) : String(Math.max(0, Math.ceil(n))));
 const camOf = (sc, x, z, up, back, halfW, lift, look = 0) => { const s = sc.shake * .4, j = () => (Math.random() - .5) * s; sc.setCam([x + j(), up + j(), z + back], [x, 0, z - look], halfW, lift, Math.hypot(up, back + look)); };
@@ -30,55 +37,78 @@ export function fxDef(sc, ev) {
     else if (e.t === 'slash') { sc.rings.push({ x: e.x, z: e.z, r: 3.6, l: .3, m: .3, c: [1, .95, .6] }); sc.flash(e.x, .6, e.z, 2, [1, .9, .5], .2); }
     else if (e.t === 'heal') { sc.burst(e.x, 1, e.z, 16, [.4, 1, .6], 4, .1, true); sc.burst(0, 3, 0, 20, [.4, 1, .6], 4, .1, true); }
     else if (e.t === 'basehit') { sc.shake = Math.max(sc.shake, .16); sc.burst(e.x, .8, e.z, 4, [.95, .88, .72], 4, .14); }
-    else if (e.t === 'supply') { sc.label(0, 4.4, 3, '補給 +' + e.n, '#ffe34d', .95, 1.8); sc.burst(0, 1, 3.8, 24, [1, .85, .3], 5, .13, true); }
+    else if (e.t === 'expand') { sc.label(0, 5, 3, '領地拡大!', '#ffe34d', 1.5, 2); sc.shake = .7; for (let i = 0; i < 4; i++) sc.rings.push({ x: 0, z: 0, r: D.SIZE[e.ring] * (.5 + i * .25), l: .6 + i * .15, m: .6 + i * .15, c: [1, .9, .45] }); sc.flash(0, 1, 0, 9, [1, .9, .5], .5); for (let i = 0; i < 24; i++) { const a = i * .262, r = D.SIZE[e.ring] - 2; sc.smoke(Math.sin(a) * r, .4, Math.cos(a) * r, 1, 2.2, [.9, .8, .62]); } }
+    else if (e.t === 'sweep') { if (e.n > 15) sc.label(e.x, 2.8, e.z, '+' + num(e.n), '#ffe34d', Math.min(1.7, .8 + e.n / 700), 1.3); }
     else if (e.t === 'kingdown') sc.label(e.x, 2.4, e.z, '落馬! 7秒で復帰', '#ff6a5a', .9, 1.8);
     else if (e.t === 'fall') sc.smoke(e.x, .4, e.z, 4, .8, [.7, .75, .85]);
     else if (e.t === 'revive' || e.t === 'up') { sc.flash(0, 1, 0, 6, [.5, .8, 1], .6); }
   }
 }
-const seg = (R, name, lane, d0, d1, w, y, c, al) => { const a = D.LANES[lane], m = (d0 + d1) / 2; R.add(name, Math.sin(a) * m, y, Math.cos(a) * m, a, w, 1, d1 - d0, ...c, al); };
+/** コインの山: 枚数に合わせて束が増え、高くなる */
+const heapOf = (R, h, n, t) => {
+  const k = Math.min(26, Math.ceil(Math.sqrt(n) * 1.15));
+  for (let i = 0; i < k; i++) { const lay = i < 13 ? 0 : i < 21 ? 1 : 2, j = lay ? i - (lay > 1 ? 21 : 13) : i, m = [13, 8, 5][lay], r = [.82, .5, .22][lay] * Math.sqrt((j + .6) / m), a = j * 2.4 + lay; R.add('stack', h.x + Math.cos(a) * r, lay * .3, h.z + Math.sin(a) * r, a, 1, .55 + hash(i + 3) * .75, 1, 1, 1, 1, 1, .06); }
+  if (n > 60) R.add('glow', h.x, .5, h.z, 0, 1.1, .8, 1.1, 1, .8, .25, .16 + .08 * Math.sin(t * 5));
+};
+const seg = (R, run, name, lane, d0, d1, w, y, c, al) => { const a = run.lanes[lane], m = (d0 + d1) / 2; R.add(name, Math.sin(a) * m, y, Math.cos(a) * m, a, w, 1, d1 - d0, ...c, al); };
 
 export function drawDef(sc, run, dt, o = {}) {
   sc.tick(dt); sc.scroll = 0;
-  const R = sc.r, t = sc.t, k = run.king;
-  if (o.idle) { const a = Math.sin(t * .15) * 2; camOf(sc, a, .5, 13, 11.5, 7.4, -(1 - 2 * o.top / sc.h * .5)); }
+  const R = sc.r, t = sc.t, k = run.king, look = LOOK[run.map.theme], F = (a) => D.SIZE[0] * run.map.shape(a) / D.SIZE[0] * sc.ringV, G = (l) => F(run.lanes[l]);
+  if (sc.ringRun !== run) { sc.ringRun = run; sc.ringV = D.SIZE[run.ring]; sc.fenceAt = 0; }
+  sc.ringV += (D.SIZE[run.ring] - sc.ringV) * Math.min(1, dt * 6);
+  if (o.idle) { const a = Math.sin(t * .15) * 2; camOf(sc, a, 1, 27, 18, 14.5, -(1 - 2 * o.top / sc.h * .5)); }
   else {
-    const tx = Math.max(-9, Math.min(9, k.x * .92)), tz = Math.max(-9, Math.min(9, k.z * .92)); sc.fx0 ??= tx; sc.fz0 ??= tz;
+    const lim = D.SIZE[run.ring] + 1, tx = Math.max(-lim, Math.min(lim, k.x * .94)), tz = Math.max(-lim, Math.min(lim, k.z * .94)), zoom = 1 + (sc.ringV - D.SIZE[0]) / 12 * .26; sc.fx0 ??= tx; sc.fz0 ??= tz;
     sc.fx0 += (tx - sc.fx0) * Math.min(1, dt * 5); sc.fz0 += (tz - sc.fz0) * Math.min(1, dt * 5);
-    camOf(sc, sc.fx0, sc.fz0 + .4, 16.5, 12.2, 7.6, 0);
+    camOf(sc, sc.fx0, sc.fz0 + .4, 16.5 * zoom, 12.2 * zoom, 7.6 * zoom, 0);
   }
   R.begin();
   // 道・柵・景色
-  for (let l = 0; l < run.L; l++) { const c = hex(0xf6e0b4); for (let i = 0; i < 11; i++) seg(R, 'path', l, 1.8 + i * 1.35, 1.8 + i * 1.35 + 1.35, 2.9 + Math.sin(i * 2.4 + l) * .13, .018, c, .62); }
-  const inGap = (a) => { for (let l = 0; l < run.L; l++) { let d = Math.abs(((a - D.LANES[l]) % 6.2832 + 9.4248) % 6.2832 - 3.1416); if (d < .205) return true; } return false; };
-  for (let i = 0; i < 53; i++) { const a = i / 53 * 6.2832; if (!inGap(a)) R.add('fence', Math.sin(a) * D.FENCE, 0, Math.cos(a) * D.FENCE, a, 1, 1.05 + hash(i) * .12, 1, 1, 1, 1); }
-  for (let l = 0; l < run.L; l++) for (const s of [-1, 1]) { const p = run.world(l, D.FENCE - .1, s * 2.3); R.add('torch', p.x, 0, p.z, 0, 1.15, 1.15, 1.15, 1, 1, 1); R.add('glow', p.x, 1.95, p.z, 0, .5, .6, .5, 1, .55, .15, .5 + .14 * Math.sin(t * 13 + l * 2 + s)); }
-  for (let i = 0; i < 26; i++) {
-    const a = i * 2.39996, r = 17 + hash(i) * 19; let ok = true;
-    for (let l = 0; l < run.L; l++) { const x = Math.sin(a) * r, z = Math.cos(a) * r, d = x * Math.sin(D.LANES[l]) + z * Math.cos(D.LANES[l]), u = x * Math.cos(D.LANES[l]) - z * Math.sin(D.LANES[l]); if (d > 0 && Math.abs(u) < 11.5) ok = false; }
-    if (!ok) continue; const s = .7 + hash(i + 40) * .8;
-    R.add(i % 3 === 0 ? 'cliff' : i % 3 === 1 ? 'dead' : 'cactus', Math.sin(a) * r, 0, Math.cos(a) * r, hash(i + 9) * 6, s * 1.2, s * 1.2, s * 1.2, 1, 1, 1);
+  for (let l = 0; l < run.L; l++) { for (let i = 0, n = Math.ceil((G(l) + 2.5) / 1.35); i < n; i++) seg(R, run, 'path', l, 1.8 + i * 1.35, 1.8 + i * 1.35 + 1.35, 2.9 + Math.sin(i * 2.4 + l) * .13, .018, look.road, .62); }
+  // 柵: 形に沿って等間隔に。sc.ringV が動くと外へすべっていく
+  if (sc.fenceAt !== sc.ringV) {
+    const L = sc.fence = [], P = (a) => [Math.sin(a) * F(a), Math.cos(a) * F(a)]; let [px, pz] = P(0), acc = .74; sc.fenceAt = Math.abs(sc.ringV - D.SIZE[run.ring]) < .01 ? (sc.ringV = D.SIZE[run.ring]) : sc.ringV;
+    for (let i = 1; i <= 720; i++) {
+      const [x, z] = P(i / 720 * 6.28319), dx = x - px, dz = z - pz; acc += Math.hypot(dx, dz); px = x; pz = z;
+      if (acc < 1.47) continue; acc -= 1.47;
+      let ok = true; for (let l = 0; l < run.L; l++) { const S = Math.sin(run.lanes[l]), C = Math.cos(run.lanes[l]); if (x * S + z * C > 0 && Math.abs(x * C - z * S) < 2.5) ok = false; }
+      if (ok) L.push([x, z, Math.atan2(-dz, dx)]);
+    }
   }
-  for (let i = 0; i < 12; i++) { const a = i * 1.93 + .4, r = 4.4 + hash(i + 77) * 7; R.add('rock', Math.sin(a) * r, 0, Math.cos(a) * r, i, .16, .14, .16, .72, .55, .38); }
+  sc.fence.forEach((q, i) => R.add('fence', q[0], 0, q[1], q[2], 1, 1.05 + hash(i) * .12, 1, 1, 1, 1));
+  if (!o.idle && run.ring < run.maxRing) for (let i = 0; i < 60; i++) { const a = i * .10472 + .05, r = run.edge(a, run.ring + 1); R.add('path', Math.sin(a) * r, .03, Math.cos(a) * r, a, .9, 1, .2, 1, 1, .8, .3 + .12 * Math.sin(t * 3 + i)); }      // 次に広がる範囲
+  for (let l = 0; l < run.L; l++) for (const s of [-1, 1]) { const p = run.world(l, G(l) - .1, s * 2.3); R.add('torch', p.x, 0, p.z, 0, 1.15, 1.15, 1.15, 1, 1, 1); R.add('glow', p.x, 1.95, p.z, 0, .5, .6, .5, 1, .55, .15, .5 + .14 * Math.sin(t * 13 + l * 2 + s)); }
+  for (let i = 0; i < 40; i++) {
+    const a = i * 2.39996, r = F(a) + 3.5 + hash(i) * 22; let ok = true;
+    for (let l = 0; l < run.L; l++) { const x = Math.sin(a) * r, z = Math.cos(a) * r, S = Math.sin(run.lanes[l]), C = Math.cos(run.lanes[l]); if (x * S + z * C > 0 && Math.abs(x * C - z * S) < 11.5) ok = false; }
+    if (!ok) continue; const s = .7 + hash(i + 40) * .8;
+    R.add(look.props[i % 3], Math.sin(a) * r, 0, Math.cos(a) * r, hash(i + 9) * 6, s * 1.2, s * 1.2, s * 1.2, ...(look.tint || [1, 1, 1]));
+  }
+  for (let i = 0; i < 16; i++) { const a = i * 1.93 + .4, r = 4.4 + hash(i + 77) * (F(a) - 6); R.add('rock', Math.sin(a) * r, 0, Math.cos(a) * r, i, .16, .14, .16, .72, .62, .5); }
   // 本丸
-  const hk = Math.min(2, Math.max(0, run.baseLv - 1));
+  const hk = Math.min(2, Math.max(0, run.baseLv - 1, run.ring - 1));
   R.add('hall' + hk, 0, 0, 0, .35, .95, .95, .95, 1, 1, 1, 1, Math.max(0, run.rate < .3 ? .2 + .2 * Math.sin(t * 10) : 0));
   { const c = Math.cos(.35), s = Math.sin(.35); R.add('flag', .2 * c + .1 * s, 3.95, -.2 * s + .1 * c, .35 + Math.sin(t * 3) * .22, .95, .95, .95, ...BLUE); }
   if (run.rate < .6 && Math.random() < .25) sc.smoke(Math.random() - .5, 2.6, 0, 1, 1.2, [.25, .22, .22]);
   // 床マスと建物
   for (const p of run.plots) {
+    if (!run.open(p)) continue;
     const cost = run.cost(p), at = run.spot(p), on = run.on === p, w = .98;
     if (cost && !o.idle) {
-      const c = on ? [.95, .8, .3] : p.base ? [.25, .45, .85] : [.45, .31, .19];
+      const c = on ? [.95, .8, .3] : p.k === 'land' ? [.2, .62, .3] : p.base ? [.25, .45, .85] : [.45, .31, .19];
       R.add('path', at.x, .03, at.z, 0, w * 1.9, 1, w * 1.9, ...c, p.lv && !p.base ? .55 : .8);
       if (p.paid) { const f = p.paid / cost; R.add('path', at.x, .04, at.z + w * .95 * (1 - f), 0, w * 1.9, 1, w * 1.9 * f, 1, .8, .2, .75); }
       const q = w + (on ? .06 : .03) * Math.sin(t * 6);
       for (const sx of [-1, 1]) for (const sz of [-1, 1]) { R.add('path', at.x + sx * (q - .22), .045, at.z + sz * q, 0, .52, 1, .11, 1, 1, 1, .95); R.add('path', at.x + sx * q, .046, at.z + sz * (q - .22), 0, .11, 1, .52, 1, 1, 1, .95); }
     }
+    if (p.k === 'land' && cost && !o.idle) { const y = .15 * Math.sin(t * 4); for (let i = 0; i < 4; i++) { const a = i * 1.571 + .785; R.add('glow', at.x + Math.sin(a) * 1.05, 1 + y, at.z + Math.cos(a) * 1.05, 0, .16, .5, .16, .5, 1, .5, .5); } }
     if (!p.lv || p.base) continue;
+    if (p.pile > 0) heapOf(R, run.heap(p), p.pile, t);
     const face = Math.atan2(-p.x, -p.z);
-    if (p.k === 'mine') R.add('mine', p.x, 0, p.z, Math.PI + face * 0, 1, 1, 1, 1, 1, 1);
-    else if (p.k === 'barracks') R.add('barrack', p.x, 0, p.z, Math.PI * .92, .85 + p.lv * .03, .85 + p.lv * .03, .85 + p.lv * .03, 1, 1, 1);
+    if (p.k === 'mine') { const s = .85 + p.lv * .07; R.add('mine', p.x, 0, p.z, Math.PI, s, s, s, 1, 1, 1); }
+    else if (p.k === 'vault') { const s = 1 + p.lv * .09; R.add('vault', p.x, 0, p.z, Math.PI * .9, s, s, s, 1, 1, 1); }
+    else if (p.k === 'barracks' || p.k === 'guard') { const s = .84 + p.lv * .045; R.add('barrack', p.x, 0, p.z, Math.PI * .92, s, s, s, 1, 1, 1); if (p.k === 'guard') R.add('flag', p.x, 1.5 * s, p.z, .3 + Math.sin(t * 3) * .2, 1, 1, 1, 1, .8, .2); }
     else if (p.k === 'fire' || p.k === 'ice') { const c = p.k === 'fire' ? [1, .4, .12] : [.45, .85, 1], cd = run[p.k + 'Cd']; R.add('altar', p.x, 0, p.z, t * .3, .95, .95, .95, ...c); if (!cd) R.add('glow', p.x, 1.4, p.z, 0, .8, 1, .8, ...c, .5 + .2 * Math.sin(t * 4)); }
     else {
       const s = .88 + p.lv * .055, kk = Math.max(0, p.hit) * .12;
@@ -93,7 +123,7 @@ export function drawDef(sc, run, dt, o = {}) {
   const wv = run.waves[run.wave];
   let boss = null;
   for (const f of run.foes) {
-    const a = D.LANES[f.lane] + Math.sin(f.ph) * .1, h = Math.max(0, f.hit) * .6, ph = t * (f.k === 'wolf' ? 15 : 9) + f.ph, i = Math.min(.75, f.slow), fly = D.FOES[f.k].fly;
+    const a = run.lanes[f.lane] + Math.sin(f.ph) * .1, h = Math.max(0, f.hit) * .6, ph = t * (f.k === 'wolf' ? 15 : 9) + f.ph, i = Math.min(.75, f.slow), fly = D.FOES[f.k].fly;
     const c = f.k === 'eagle' ? [.95, .7, .25] : f.k === 'bat' ? [.62, .32, .8] : RED, m = c.map((v, j) => v * (1 - i) + ICE[j] * i), lunge = Math.max(0, f.atk) * .3;
     if (f.k === 'boss') { boss = f; continue; }
     const s = f.k === 'heavy' ? 1.05 : f.k === 'eagle' ? 1.7 : f.k === 'ram' ? .95 : .84 + (f.ph % .12);
@@ -102,15 +132,15 @@ export function drawDef(sc, run, dt, o = {}) {
   if (!o.idle && run.state !== 'won') for (let l = 0; l < run.L; l++) {                    // 出番を待つ後続の大軍
     let n = 0; const w = wv && run.wi < wv.length ? wv : run.waves[run.wave + 1]; if (!w) continue;
     for (let i = w === wv ? run.wi : 0; i < w.length; i++) if (w[i].lane === l && w[i].k !== 'bat') n++;
-    n = Math.min(sc.quality > .72 ? 300 : 160, n);
-    for (let i = 0; i < n; i++) { const p = run.world(l, D.SPAWN - .6 + Math.floor(i / 25) * .66 + hash(i) * .22, (i % 25 - 12) * .66 + hash(i + 5) * .25); R.add('foot', p.x, Math.abs(Math.sin(t * 5 + i)) * .05, p.z, D.LANES[l], .95, .95, .95, ...RED, 1, 0, t * 3 + i); }
+    n = Math.min(sc.quality > .72 ? 220 : 120, n);
+    for (let i = 0; i < n; i++) { const p = run.world(l, G(l) + 9.6 + Math.floor(i / 25) * .66 + hash(i) * .22, (i % 25 - 12) * .66 + hash(i + 5) * .25); R.add('foot', p.x, Math.abs(Math.sin(t * 5 + i)) * .05, p.z, run.lanes[l], .95, .95, .95, ...RED, 1, 0, t * 3 + i); }
   }
   if (boss) {
     if (boss.atk > .95) sc.act = { t: .62, side: (sc.side = !sc.side) };
-    sc.boss({ kind: boss.boss, x: boss.x, z: boss.z, hp: boss.hp, max: boss.max, hit: boss.hit, scale: 1.45, yaw: D.LANES[boss.lane], walk: boss.d > 3.6 }, 0);
+    sc.boss({ kind: boss.boss, x: boss.x, z: boss.z, hp: boss.hp, max: boss.max, hit: boss.hit, scale: 1.45, yaw: run.lanes[boss.lane], walk: boss.d > 3.6 }, 0);
   }
   // 味方
-  for (const q of run.troops) { const p = q.moving ? t * 11 + q.ph : 0, l = Math.max(0, q.sw || 0) * .3; R.add('foot', q.x - Math.sin(q.yaw) * l, 0, q.z - Math.cos(q.yaw) * l, q.yaw, 1.05, 1.05, 1.05, ...BLUE, 1, Math.max(0, q.hit) * .5, p); }
+  for (const q of run.troops) { const p = q.moving ? t * 11 + q.ph : 0, l = Math.max(0, q.sw || 0) * .3; const g = .92 + q.home.lv * .05, c = q.guard ? GUARD : BLUE; R.add('foot', q.x - Math.sin(q.yaw) * l, 0, q.z - Math.cos(q.yaw) * l, q.yaw, g, g, g, ...c, 1, Math.max(0, q.hit) * .5, p); }
   for (const h of run.heroes) if (!(h.down > 0)) { const c = { gail: [.25, .72, .4], bram: [.25, .42, .9], sera: [1, .85, .5] }[h.id], l = Math.max(0, h.sw || 0) * .5; R.add('q_' + h.id, h.x - Math.sin(h.yaw) * l, 0, h.z - Math.cos(h.yaw) * l, h.yaw, 1.15, 1.15, 1.15, ...c, 1.3, Math.max(0, h.hit) * .5, h.moving ? t * 11 : 0); R.add('disc', h.x, .05, h.z, 0, .7, 1, .7, ...c, .35); }
   if (!(k.down > 0)) {
     const mv = Math.hypot(k.vx, k.vz) > .5;
@@ -118,7 +148,7 @@ export function drawDef(sc, run, dt, o = {}) {
     for (const [q, a] of [[1.12, .9], [1.0, -1]]) if (a > 0) for (let i = 0; i < 20; i++) { const b = i * .314; R.add('path', k.x + Math.cos(b) * q, .05, k.z + Math.sin(b) * q, -b + 1.571, .36, 1, .09, .95, 1, .5, a); }
     if (run.state === 'run' && !o.idle) R.add('disc', k.x, .035, k.z, 0, 7.5, 1, 7.5, 1, 1, .6, .035);
   }
-  for (const c of run.coins) { const b = Math.min(1, c.t * 3), s = c.v > 3 ? 1.05 : c.v > 1 ? .9 : .75; R.add('coin', c.x, .3 + Math.sin(t * 4 + c.x * 3) * .06 + Math.sin(b * 3.14) * .7, c.z, t * 4 + c.z, s, s, s, 1, 1, 1, 1, .12); }
+  for (const c of run.coins) { const b = c.home ? .5 + Math.min(.5, c.t) : Math.max(0, Math.min(1, c.t * 3 + (c.t < 0 ? 1 : 0))), s = c.v > 8 ? 1.15 : c.v > 3 ? 1 : c.v > 1 ? .88 : .75; R.add('coin', c.x, .3 + Math.sin(t * 4 + c.x * 3) * .06 + Math.sin(b * 3.14) * .7, c.z, t * 4 + c.z, s, s, s, 1, 1, 1, 1, .12); }
   for (const s of run.shots) {
     const q = Math.min(1, s.t / s.dur), x = s.sx + (s.tx - s.sx) * q, z = s.sz + (s.tz - s.sz) * q, arc = s.r ? 1.5 : .25, y = s.sy + (s.ty - s.sy) * q + Math.sin(q * 3.14) * arc, yaw = Math.atan2(-(s.tx - s.sx), -(s.tz - s.sz));
     if (s.kind === 'arrow' || s.kind === 'bolt') { R.add('arrowS', x, y, z, yaw, 1.2, 1.2, 1.1, 1, 1, 1, 1, .3); R.add('bolt', x + Math.sin(yaw) * .7, y, z + Math.cos(yaw) * .7, yaw, .05, .05, s.kind === 'bolt' ? 2.4 : 1.1, 1, s.kind === 'bolt' ? .75 : .95, s.kind === 'bolt' ? .3 : .75, .5); }
@@ -126,19 +156,20 @@ export function drawDef(sc, run, dt, o = {}) {
   }
   for (const z of run.zones) { const c = z.k === 'fire' ? [1, .35, .1] : [.5, .85, 1]; R.add('disc', z.x, .06, z.z, 0, z.r, 1, z.r, ...c, .28 + .08 * Math.sin(t * 15)); if (z.k === 'ice') for (let i = 0; i < 8; i++) { const a = i * .785 + t, r = z.r * (.4 + hash(i) * .5); R.add('glow', z.x + Math.cos(a) * r, .4 + hash(i + 3), z.z + Math.sin(a) * r, 0, .16, .3, .16, .7, .95, 1, .8); } }
   sc.ground(); sc.fx();
-  R.render(sc.cam, DESERT, sc.sets, 0, t, -9);
+  R.render(sc.cam, look.th, sc.sets, 0, t, -9);
 
   const c = open2d(sc);
   if (o.idle) return;
   for (const p of run.plots) {
     const cost = run.cost(p); if (!cost) continue;
     const at = run.spot(p), q = sc.project(at.x, .05, at.z); if (!q || q.x < -40 || q.x > sc.w + 40 || q.y < 0) continue;
-    const s = q.s * .62, tx = String(cost - p.paid), w = tx.length * s * .6;
+    const s = Math.max(11, q.s * (cost - p.paid > 999 ? .48 : .62)), tx = String(cost - p.paid), w = tx.length * s * .6;
     sc.text(tx, q.x - s * .3, q.y, s, run.gold >= cost - p.paid ? '#fff' : '#ffd0c4', 'rgba(60,34,14,.9)'); coinDot(c, q.x + w * .5 + s * .18, q.y + s * .04, s * .34);
     const near = Math.hypot(run.king.x - at.x, run.king.z - at.z) < 3.4;
-    if (near || ((!p.lv || p.base) && Math.hypot(p.x - run.king.x, p.z - run.king.z) < 9)) sc.text(p.base ? D.BASE_UP[run.baseLv] : p.lv ? `強化 Lv${p.lv + 1}` : D.NAMES[p.k], q.x, q.y + q.s * 1.28, Math.max(11, q.s * .36), '#fff');
+    if (near || ((!p.lv || p.base) && Math.hypot(p.x - run.king.x, p.z - run.king.z) < 9)) sc.text(p.k === 'land' ? '領地拡大' : p.base ? D.BASE_UP[run.baseLv] : p.lv ? `強化 Lv${p.lv + 1}` : D.NAMES[p.k], q.x, q.y + q.s * 1.28, Math.max(11, q.s * .36), '#fff');
   }
   for (const f of run.foes) if (f.k !== 'foot' && f.k !== 'boss' && f.hp < f.max && f.k !== 'wolf' && f.k !== 'bat') { const p = sc.project(f.x, f.k === 'eagle' ? 3 : 2, f.z); if (p) sc.bar(p.x, p.y, p.s * 1.2, 4, f.hp / f.max, '#ff5252'); }
+  for (const p of run.plots) if (p.pile > 9 && run.open(p)) { const h = run.heap(p), q = sc.project(h.x, 1.5 + Math.min(.9, p.pile / 300), h.z); if (q && q.x > -20 && q.x < sc.w + 20 && q.y > 50) { const z = Math.min(24, 13 + p.pile / 60); coinDot(c, q.x - String(p.pile).length * z * .32 - 5, q.y, z * .42); sc.text(num(p.pile), q.x + z * .3, q.y, z, '#ffe34d'); } }
   { const p = sc.project(0, 4.7, 0); if (p) { sc.bar(p.x, p.y, 84, 9, run.rate, run.rate >= .8 ? '#4be37a' : run.rate >= .4 ? '#ffc928' : '#ff4b3a'); sc.text(`本丸 ${Math.ceil(run.rate * 100)}%`, p.x, p.y - 13, 13, '#fff'); } }
   if (!(k.down > 0) && k.hp < k.max * .98) { const p = sc.project(k.x, 2.5, k.z); if (p) sc.bar(p.x, p.y, 46, 6, k.hp / k.max, '#5fb4ff'); }
   // 画面の外から来る敵の方角
